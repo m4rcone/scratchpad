@@ -21,9 +21,15 @@ const mirrored = new Map<string, string>();
   getItem: (key: string) => mirrored.get(key) ?? null,
   setItem: (key: string, value: string) => void mirrored.set(key, value),
   removeItem: (key: string) => void mirrored.delete(key),
+  key: (index: number) => [...mirrored.keys()][index] ?? null,
+  get length() {
+    return mirrored.size;
+  },
 };
 const PENDING_KEY = 'scratchpad.pending.v1';
-const pending = (): Draft[] => JSON.parse(mirrored.get(PENDING_KEY) ?? '[]') as Draft[];
+/** What is in the mirrors, whichever page each belongs to. */
+const pending = (): Draft[] =>
+  [...mirrored.values()].flatMap((value) => JSON.parse(value) as Draft[]);
 
 const { createStore } = await import('./store.ts');
 
@@ -141,14 +147,18 @@ test('a disk that cannot be read still opens a draft, and keeps what is typed', 
 
 /** A disk that answers at once, recording what it was asked to write. */
 function disk(stored: Draft[], put: (draft: Draft) => Promise<void> = async () => {}) {
-  const written: { id: string; text: string }[] = [];
+  const written: { id: string; text: string; trashed?: boolean }[] = [];
   const store: DraftStore = {
     async all() {
       return stored;
     },
     async put(draft) {
       await put(draft);
-      written.push({ id: draft.id, text: draft.text });
+      written.push({
+        id: draft.id,
+        text: draft.text,
+        ...(draft.trashed ? { trashed: true } : {}),
+      });
     },
     async remove() {},
   };
@@ -188,7 +198,7 @@ test('a write that fails stays pending and is tried again', async () => {
   await store.flush();
   assert.equal(written.length, 0, 'nothing landed');
   assert.equal(pending()[0]?.text, 'what the disk refused', 'so the mirror holds on');
-  assert.equal(store.state.saveFailed, true, 'and the footer says so until it lands');
+  assert.equal(store.state.saveFailed, true, 'and the status says so until it lands');
 
   failing = false;
   await store.flush();
@@ -232,9 +242,64 @@ test('a mirror written in the older single-draft shape is still recovered', asyn
 
   assert.equal(active?.text, 'typed just before the upgrade');
   assert.equal(store.state.drafts.length, 1, 'it replaces the older copy, not joins it');
+  await store.flush();
+  assert.equal(mirrored.size, 0, 'and the mirror goes once the disk has it');
 });
 
-test('each view button switches back to writing, or straight to its view', async () => {
+test('two pages closing together each keep what they had not saved', async () => {
+  // The writes are still in flight when the window goes, and never land.
+  const never = () => new Promise<void>(() => {});
+  const stored = () => [draft({ id: 'a', text: 'a' }), draft({ id: 'b', text: 'b' })];
+  const tab = createStore(disk(stored(), never).store, noPrefs, 'system');
+  const panel = createStore(disk(stored(), never).store, noPrefs, 'system');
+  await tab.load(() => '');
+  await panel.load(() => '');
+  tab.open('a');
+  tab.write('a, the last words', 17);
+  panel.open('b');
+  panel.moveCaret(1);
+  tab.flushSync();
+  panel.flushSync();
+
+  const next = createStore(disk(stored()).store, noPrefs, 'system');
+  await next.load(() => '');
+  assert.equal(
+    next.state.drafts.find((d) => d.id === 'a')?.text,
+    'a, the last words',
+    'the idle page did not clear it on its way out',
+  );
+  await next.flush();
+  assert.equal(mirrored.size, 0, 'and nothing is left behind');
+});
+
+test('a mirror that cannot be read does not stop the page from opening', async () => {
+  mirrored.set(PENDING_KEY, 'null');
+  mirrored.set(`${PENDING_KEY}.one`, '{ cut sho');
+  mirrored.set(`${PENDING_KEY}.two`, JSON.stringify([{ id: 'x' }, draft({ id: 'ok' })]));
+  const store = createStore(disk([draft({})]).store, noPrefs, 'system');
+  await store.load(() => '');
+  assert.equal(store.state.loaded, true);
+  assert.deepEqual(store.state.drafts.map((d) => d.id).sort(), ['ok', 'stored']);
+});
+
+test('what was typed is kept when the page closes before the disk answers', async () => {
+  const { disk: slow, release } = slowDisk([draft({})]);
+  const store = createStore(slow, noPrefs, 'system');
+  const loading = store.load(() => 'typed in a hurry');
+  store.flushSync();
+
+  const next = createStore(disk([draft({})]).store, noPrefs, 'system');
+  await next.load(() => '');
+  assert.ok(next.state.drafts.some((d) => d.text === 'typed in a hurry'));
+  await next.flush();
+
+  // The first page was only out of sight: its own draft is one, not two.
+  release();
+  await loading;
+  assert.equal(store.state.drafts.filter((d) => d.text === 'typed in a hurry').length, 1);
+});
+
+test('a view pressed again goes back, and reading to the view it came from', async () => {
   const { disk, release } = slowDisk([draft({})]);
   const store = createStore(disk, noPrefs, 'system');
   release();
@@ -246,12 +311,17 @@ test('each view button switches back to writing, or straight to its view', async
   assert.equal(store.state.mode, 'split');
   store.toggleMode('split');
   assert.equal(store.state.mode, 'write');
+  store.setMode('write');
   store.toggleMode('read');
   store.toggleMode('read');
   assert.equal(store.state.mode, 'write');
+  store.setMode('split');
+  store.toggleMode('read');
+  store.toggleMode('read');
+  assert.equal(store.state.mode, 'split');
 });
 
-test('the footer can say "saved" only once the text has landed', async () => {
+test('the status can say "saved" only once the text has landed', async () => {
   const { store: d } = disk([draft({})]);
   const store = createStore(d, noPrefs, 'system');
   await store.load(() => '');
@@ -265,7 +335,7 @@ test('the footer can say "saved" only once the text has landed', async () => {
   assert.equal(store.state.saving, false);
 });
 
-test('a deleted draft comes back where it was, and the disk gets it again', async () => {
+test('a deleted draft waits in the trash, on the disk, and comes back where it was', async () => {
   const removed: string[] = [];
   const { store: d, written } = disk([
     draft({ id: 'newer', text: 'newer', updatedAt: 2 }),
@@ -276,7 +346,12 @@ test('a deleted draft comes back where it was, and the disk gets it again', asyn
   await store.load(() => '');
 
   await store.remove();
-  assert.deepEqual(removed, ['newer']);
+  assert.deepEqual(removed, [], 'nothing leaves the disk');
+  assert.deepEqual(
+    store.state.trash.map((d) => d.id),
+    ['newer'],
+  );
+  assert.equal(written.at(-1)?.trashed, true);
   assert.equal(store.state.activeId, 'older');
   assert.equal(store.state.deleted, true);
 
@@ -288,7 +363,9 @@ test('a deleted draft comes back where it was, and the disk gets it again', asyn
   );
   assert.equal(store.state.deleted, false);
   await store.flush();
-  assert.ok(written.some((entry) => entry.id === 'newer'));
+  assert.equal(written.at(-1)?.id, 'newer');
+  assert.ok(!written.at(-1)?.trashed);
+  assert.equal(store.state.trash.length, 0);
   assert.equal(store.undoRemove(), false, 'and only once');
 });
 
@@ -318,23 +395,145 @@ test('an empty draft is deleted without an offer to bring it back', async () => 
   assert.equal(store.undoRemove(), false);
 });
 
-test('deleting a draft with text asks first, and can still be undone after', async () => {
-  const { store: d } = disk([draft({ text: 'worth keeping' })]);
+test('the trash gives drafts back, or lets go of them for good', async () => {
+  const removed: string[] = [];
+  const { store: d } = disk([
+    draft({ id: 'a', text: 'a', updatedAt: 3 }),
+    draft({ id: 'b', text: 'b', updatedAt: 2 }),
+    draft({ id: 'c', text: 'c', updatedAt: 1 }),
+  ]);
+  d.remove = async (id) => void removed.push(id);
   const store = createStore(d, noPrefs, 'system');
   await store.load(() => '');
+  await store.remove();
+  await store.remove();
+  assert.equal(store.state.trash.length, 2);
 
-  assert.equal(store.requestDelete(), 'confirm');
-  assert.equal(store.state.pendingDelete, true);
-  assert.equal(store.state.drafts[0]?.id, 'stored', 'nothing is gone yet');
+  store.restoreDraft('a');
+  assert.equal(store.state.activeId, 'a');
+  assert.ok(store.state.drafts.some((x) => x.id === 'a'));
 
-  store.cancelDelete();
-  assert.equal(store.state.pendingDelete, false);
+  await store.purge();
+  assert.deepEqual(removed, ['b']);
+  assert.equal(store.state.trash.length, 0);
+});
 
-  store.requestDelete();
-  assert.equal(store.requestDelete(), 'deleted');
-  assert.equal(store.state.pendingDelete, false);
-  assert.equal(store.state.deleted, true);
-  assert.ok(!store.state.drafts.some((d) => d.id === 'stored'));
+test('the trash is kept out of the rail, and let go after thirty days', async () => {
+  const removed: string[] = [];
+  const day = 86400000;
+  const { store: d } = disk([
+    draft({ id: 'live', text: 'live' }),
+    draft({ id: 'recent', trashed: true, trashAt: Date.now() - 29 * day }),
+    draft({ id: 'old', trashed: true, trashAt: Date.now() - 31 * day }),
+    // Written in since, in a version from before the trash.
+    draft({
+      id: 'edited',
+      trashed: true,
+      trashAt: Date.now() - 31 * day,
+      updatedAt: Date.now() - day,
+    }),
+  ]);
+  d.remove = async (id) => void removed.push(id);
+  const store = createStore(d, noPrefs, 'system');
+  await store.load(() => '');
+  assert.deepEqual(
+    store.state.drafts.map((x) => x.id),
+    ['live'],
+  );
+  assert.deepEqual(
+    store.state.trash.map((x) => x.id),
+    ['recent', 'edited'],
+  );
+  assert.deepEqual(removed, ['old']);
+});
+
+test('a draft never loses its days in the trash to a wrong clock', async () => {
+  const now = Date.now();
+  const undated = draft({ id: 'undated', trashed: true, updatedAt: 1 });
+  const store = createStore(disk([draft({}), undated]).store, noPrefs, 'system');
+  await store.load(() => '');
+  assert.deepEqual(
+    store.state.trash.map((d) => d.id),
+    ['undated'],
+  );
+  // Written by a clock ahead of this one, then deleted.
+  store.open('stored');
+  store.active()!.updatedAt = now + 5000;
+  await store.remove();
+  assert.equal(store.state.trash[0]?.trashAt, now + 5000);
+});
+
+test('erasing goes on past a draft the disk refuses to let go of', async () => {
+  const asked: string[] = [];
+  const stored = ['a', 'b', 'c'].map((id) =>
+    draft({ id, trashed: true, trashAt: Date.now() }),
+  );
+  const store = createStore(
+    {
+      ...disk(stored).store,
+      async remove(id) {
+        asked.push(id);
+        if (id === 'a') throw new Error('disk gone');
+      },
+    },
+    noPrefs,
+    'system',
+  );
+  await store.load(() => '');
+  await store.purge();
+  assert.deepEqual(asked.sort(), ['a', 'b', 'c']);
+  assert.equal(store.state.trash.length, 0);
+});
+
+test('a backup brings back a draft deleted here', async () => {
+  const { store: d } = disk([
+    draft({ id: 'gone', text: 'gone', updatedAt: 5, trashed: true, trashAt: Date.now() }),
+    draft({ id: 'live', text: 'live' }),
+  ]);
+  const store = createStore(d, noPrefs, 'system');
+  await store.load(() => '');
+  const backup = [draft({ id: 'gone', text: 'gone', updatedAt: 5 })];
+  assert.deepEqual(store.previewImport(backup), { added: 1, updated: 0, same: 0 });
+  store.importDrafts(backup);
+  assert.ok(store.state.drafts.some((x) => x.id === 'gone' && !x.trashed));
+  assert.equal(store.state.trash.length, 0);
+});
+
+test('pinning leaves the text and its date alone, and reaches the other tab', async () => {
+  const tab = channel();
+  const stored = () => [draft({ id: 'one', text: 'one', updatedAt: 2 })];
+  const a = createStore(disk(stored()).store, noPrefs, 'system', tab());
+  const b = createStore(disk(stored()).store, noPrefs, 'system', tab());
+  await a.load(() => '');
+  await b.load(() => '');
+  a.setPinned('one', true);
+  await a.flush();
+  assert.equal(a.active()?.updatedAt, 2);
+  assert.equal(b.active()?.pinned, true);
+  a.setPinned('one', false);
+  await a.flush();
+  assert.ok(!b.active()?.pinned);
+});
+
+test('a major update introduces itself once', async () => {
+  let saved: Partial<Prefs> = { announce: '2.0.0', whatsNew: '2.0.0' };
+  const prefs: PrefsStore = {
+    async read() {
+      return saved;
+    },
+    async write(next) {
+      saved = { ...saved, ...next };
+    },
+  };
+  const store = createStore(disk([draft({})]).store, prefs, 'system');
+  await store.load(() => '');
+  assert.equal(store.state.announce, '2.0.0');
+  assert.equal(saved.announce, null, 'forgotten as it is shown');
+  assert.equal(saved.whatsNew, '2.0.0', 'settings keeps its own flag');
+
+  const next = createStore(disk([draft({})]).store, prefs, 'system');
+  await next.load(() => '');
+  assert.equal(next.state.announce, null);
 });
 
 test("an update's news waits until settings is opened, then goes when it closes", async () => {
@@ -418,6 +617,24 @@ test("another tab's newer text replaces the open draft, keeping this caret", asy
   assert.equal(b.active()?.text, 'new text');
   assert.equal(b.active()?.caret, 2);
   assert.equal(b.state.replaced, before + 1, 'the editor is told to reload');
+});
+
+test('a page going away tells the others at once, without waiting for the disk', async () => {
+  const page = channel();
+  // The write is still on its way when the page is gone.
+  const slow = disk([draft({})], () => new Promise(() => {})).store;
+  const panel = createStore(slow, noPrefs, 'system', page());
+  const tab = createStore(disk([draft({})]).store, noPrefs, 'system', page());
+  await panel.load(() => '');
+  await tab.load(() => '');
+
+  panel.write('what was on the disk, last words', 10);
+  panel.flushSync();
+  assert.equal(tab.active()?.text, 'what was on the disk, last words');
+
+  // Going on in the tab starts from them, rather than writing over them.
+  tab.write(`${tab.active()!.text} and more`, 10);
+  assert.equal(tab.active()?.text, 'what was on the disk, last words and more');
 });
 
 test('a stale copy from another tab does not overwrite newer text here', async () => {
@@ -571,6 +788,27 @@ test('line numbers start off, come back from the preferences and are saved', asy
   assert.equal(store.state.lineNumbers, true);
   store.setLineNumbers(false);
   assert.deepEqual(written.at(-1), { lineNumbers: false });
+});
+
+test('spell check starts off, and stays on once it is asked for', async () => {
+  const fresh = createStore(disk([draft({})]).store, noPrefs, 'system');
+  await fresh.load(() => '');
+  assert.equal(fresh.state.spellcheck, false);
+
+  const saved: Partial<Prefs>[] = [];
+  const asked: PrefsStore = {
+    async read() {
+      return { spellcheck: true };
+    },
+    async write(change) {
+      saved.push(change);
+    },
+  };
+  const store = createStore(disk([draft({})]).store, asked, 'system');
+  await store.load(() => '');
+  assert.equal(store.state.spellcheck, true);
+  store.setSpellcheck(false);
+  assert.deepEqual(saved.at(-1), { spellcheck: false });
 });
 
 test('the find bar closes on the way into the reading view', async () => {
@@ -911,7 +1149,7 @@ test('a named empty draft survives another tab clearing it away as empty', async
   );
 });
 
-test('deleting a named empty draft asks first, and can be undone', async () => {
+test('a named empty draft is worth an undo', async () => {
   const store = createStore(
     disk([draft({ text: '', name: 'For later', nameAt: 1 })]).store,
     noPrefs,
@@ -919,9 +1157,7 @@ test('deleting a named empty draft asks first, and can be undone', async () => {
   );
   await store.load(() => '');
 
-  assert.equal(store.requestDelete(), 'confirm');
-  assert.equal(store.requestDelete(), 'deleted');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await store.remove();
   assert.equal(store.state.deleted, true, 'the undo is offered');
   assert.ok(store.undoRemove());
   assert.equal(store.active()?.name, 'For later');
@@ -940,9 +1176,33 @@ test('the view stays on when another draft is opened or created', async () => {
   store.setMode('read');
   store.open('a');
   assert.equal(store.state.mode, 'read');
-  // A blank page has nothing to read.
+  // A blank page has nothing to read: back to the view reading was entered from.
   store.create();
-  assert.equal(store.state.mode, 'write');
+  assert.equal(store.state.mode, 'split');
+});
+
+test('the first frame is drawn as the page was left, before anything is read', async () => {
+  const prefs: PrefsStore = {
+    ...noPrefs,
+    peek: () => ({ mode: 'split', railHidden: true }),
+  };
+  const store = createStore(disk([draft({})]).store, prefs, 'system');
+  assert.equal(store.state.mode, 'split');
+  assert.equal(store.state.railHidden, true);
+});
+
+test('a choice in the settings is followed by the other page', async () => {
+  const page = channel();
+  const tab = createStore(disk([draft({})]).store, noPrefs, 'system', page());
+  const panel = createStore(disk([draft({})]).store, noPrefs, 'system', page());
+  await tab.load(() => '');
+  await panel.load(() => '');
+  panel.setTheme('light');
+  panel.setLineNumbers(true);
+  panel.setMode('split');
+  assert.equal(tab.state.theme, 'light');
+  assert.equal(tab.state.lineNumbers, true);
+  assert.equal(tab.state.mode, 'write', 'the view is each page its own');
 });
 
 test('write and split are remembered, reading is not', async () => {
@@ -996,8 +1256,9 @@ test('a draft deleted while another is being written does not come back', async 
   store.write('b, edited', 0);
 
   const flushed = store.flush();
-  await store.remove();
+  const removed = store.remove();
+  const purged = store.purge();
   release();
-  await flushed;
+  await Promise.all([flushed, removed, purged]);
   assert.deepEqual([...onDisk.keys()], ['a']);
 });

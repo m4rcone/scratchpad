@@ -1,15 +1,10 @@
 /**
  * Scratchpad page: wiring only.
  *
- * Order still matters, but it no longer buys the first character: ByteMD's
- * editor is a component, so it exists once its module has run. What is kept is
- * that nothing waits on IndexedDB — the editor is mounted and focused before
- * the disk is asked, and whatever gets typed while it answers survives (see
- * `store.load`).
+ * Nothing waits on IndexedDB: the editor is up and focused before the disk is
+ * asked, and whatever gets typed while it answers survives (see `store.load`).
+ * The preview, with the parser behind it, is loaded only once it is shown.
  */
-import 'bytemd/dist/index.css';
-import './bytemd.css';
-
 import {
   backupName,
   draftsFromArchive,
@@ -18,19 +13,26 @@ import {
   readBackup,
   writeBackup,
 } from '../app/backup.ts';
+import { createBar } from '../app/bar.ts';
+import type { Action } from '../app/bar.ts';
 import { createEditor } from '../app/editor.ts';
-import logo from '../app/logo.svg?raw';
 import { createFind } from '../app/find.ts';
-import { createFooter } from '../app/footer.ts';
 import { withKey } from '../app/html.ts';
+import { closeMenu, menuOpen } from '../app/menu.ts';
+import { createNews } from '../app/news.ts';
 import { createRail } from '../app/rail.ts';
+import { createReader } from '../app/reader.ts';
 import { createSearch, searchResults } from '../app/search.ts';
 import { createSettings } from '../app/settings.ts';
 import type { PendingRestore } from '../app/settings.ts';
+import { createStatus } from '../app/status.ts';
 import { createStore } from '../app/store.ts';
-import type { State } from '../app/store.ts';
+import type { Mode, State } from '../app/store.ts';
+import { toggleTask } from '../app/tasks.ts';
+import { outlineOf } from '../app/toc.ts';
+import { createTrash } from '../app/trash.ts';
 import { draftTitle, isArchive, isBackupFile, isTextFile, slugOf } from '../app/model.ts';
-import { isMod, isTouch, scrollbarWidth, shortcutKey } from '../app/platform.ts';
+import { isMod, isTouch, shortcutKey } from '../app/platform.ts';
 import { strings } from '../app/strings.ts';
 import { applyTheme, bootTheme, effectiveTheme, systemTheme } from '../app/theme.ts';
 import { readZip, writeZip } from '../app/zip.ts';
@@ -41,79 +43,81 @@ import type { Draft, ThemeChoice } from '../storage/types.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const topbarEl = $('topbar');
+const shellEl = $('shell');
 const railEl = $('rail');
-const footerEl = $('footer');
-const searchEl = $('search');
-const editorEl = $('editor');
+const sheetEl = $('sheet');
+const panesEl = $('panes');
+const previewEl = $('preview');
 const findEl = $('find');
 const hintsEl = $('hints');
+const noticeEl = $('notice');
+const searchEl = $('search');
 const settingsEl = $('settings');
-const shellEl = document.querySelector<HTMLElement>('.shell')!;
-const mainEl = document.querySelector<HTMLElement>('.main')!;
-/** Wide enough for the line numbers: below it the margin is 24px. */
-const wide = window.matchMedia('(min-width: 881px)');
+const trashEl = $('trash');
+/** The list opens over the text, and the two panes do not fit side by side. */
+const narrow = window.matchMedia('(max-width: 720px)');
 
-// A pinned theme is known synchronously, so the first frame is already right —
-// and so is the palette mermaid bakes into the diagrams it draws.
+// A pinned theme is known synchronously: `boot.js` has the first frame right
+// already, and so is the palette mermaid bakes into the diagrams it draws.
 const theme = bootTheme();
 applyTheme(theme);
 
 const store = createStore(indexedDbStore(), prefsStore(), theme, broadcastSync());
-const editor = createEditor(editorEl, store.state.mode, effectiveTheme(theme));
+const editor = createEditor($('source'));
 editor.focus();
 const find = createFind(findEl, editor, closeFind, (message) => store.flash(message));
 
-/**
- * The toolbar and the footer float over the text, translucent, so the writing
- * shows through as it scrolls under them. The text is padded by their heights
- * — measured, since the toolbar takes two rows on a phone — so its first and
- * last lines still clear them, and the caret is kept that far from either
- * edge while typing.
- */
-const columnEl = document.querySelector<HTMLElement>('.column')!;
-const toolbarEl = editorEl.querySelector<HTMLElement>('.bytemd-toolbar');
-const measureBars = () => {
-  const top = toolbarEl?.offsetHeight ?? 44;
-  const bottom = footerEl.offsetHeight;
-  columnEl.style.setProperty('--toolbar-h', `${top}px`);
-  columnEl.style.setProperty('--footer-h', `${bottom}px`);
-  editor.setCaretMargin(Math.max(top, bottom) + 8);
-};
-const barObserver = new ResizeObserver(measureBars);
-barObserver.observe(footerEl);
-if (toolbarEl) barObserver.observe(toolbarEl);
+/** The view on screen: split needs two columns, and a narrow window has one. */
+const viewOf = (state: State): Mode =>
+  state.mode === 'split' && narrow.matches ? 'write' : state.mode;
 
-// The find panel floats over the top of the text as well. Where it ends is
-// measured so the text can start below it while it is open: the first line,
-// a title most often, would otherwise sit under it with nowhere to scroll.
-new ResizeObserver(() => {
-  if (findEl.hidden) return;
-  columnEl.style.setProperty(
-    '--find-bottom',
-    `${findEl.offsetTop + findEl.offsetHeight}px`,
-  );
-}).observe(findEl);
-
-/**
- * Scrollbars that take a column of their own (Windows, Linux) would run under
- * the floating bars, their ends and arrows hidden. Where there are such
- * scrollbars the stylesheet thins them and keeps the bars off them; the
- * width is measured after thinning, since that is the width they keep.
- */
-if (scrollbarWidth() > 0) {
-  document.documentElement.dataset.scrollbars = 'classic';
-  document.documentElement.style.setProperty('--scrollbar-w', `${scrollbarWidth()}px`);
+/** The keyboard goes to what is on screen: the text, or the page being read. */
+function focusText(): void {
+  if (viewOf(store.state) === 'read') previewEl.focus({ preventScroll: true });
+  else editor.focus();
 }
 
-const paintRail = createRail(railEl);
-const footer = createFooter(footerEl);
-const search = createSearch(searchEl);
+const reader = createReader(
+  previewEl,
+  editor,
+  tickTask,
+  () => viewOf(store.state) === 'split',
+);
+
 // Outside the extension (vite dev) there is no manifest to read a version from.
-const version =
-  typeof chrome !== 'undefined' ? (chrome.runtime?.getManifest?.().version ?? '') : '';
-const storeId = typeof chrome !== 'undefined' ? (chrome.runtime?.id ?? '') : '';
-const paintSettings = createSettings(settingsEl, version, storeId);
+const inExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id;
+const version = inExtension ? chrome.runtime.getManifest().version : '';
+const place = !inExtension ? 'page' : location.search === '?panel' ? 'panel' : 'tab';
+
+const bar = createBar($('bar'), $('dock'), place, {
+  view(mode) {
+    // Where split shows as write, write is the way back from reading: choosing
+    // it must not cost the split a wide window goes back to.
+    if (mode !== 'write' || !narrow.matches) store.setMode(mode);
+    else if (store.state.mode === 'read') store.toggleMode('read');
+    focusText();
+  },
+  action: act,
+  format: (format) => editor.format(format),
+  heading: goToHeading,
+});
+const paintRail = createRail(railEl);
+const status = createStatus($('status'), noticeEl);
+const search = createSearch(searchEl);
+const paintSettings = createSettings(settingsEl, version);
+const paintTrash = createTrash(trashEl, {
+  restore(id) {
+    store.restoreDraft(id);
+    focusText();
+  },
+  erase: (id) => void store.purge(id),
+  close: closeTrash,
+});
+const paintNews = createNews($('news'), () => {
+  store.dismissNews();
+  focusText();
+});
+
 /** A backup that was read and is waiting for the writer to say "restore". */
 let pendingRestore: PendingRestore | null = null;
 /**
@@ -124,76 +128,53 @@ const fileInput = document.createElement('input');
 fileInput.type = 'file';
 fileInput.hidden = true;
 document.body.append(fileInput);
-const railButton = topbarEl.querySelector<HTMLElement>('[data-action="rail"]')!;
-/** What the drafts button flags, so it is drawn again only when that changes. */
-let railFlag: boolean | null = null;
-/**
- * On a narrow window the rail, and the news flag at its foot, are behind the
- * drafts button; it carries the same dot, so it is not out of sight.
- */
-function paintRailButton(state: State): void {
-  const flag = Boolean(state.whatsNew) && !state.settingsOpen;
-  if (flag === railFlag) return;
-  railFlag = flag;
-  railButton.innerHTML = flag
-    ? `${strings.draftsButton}<span class="topbar__flag" aria-hidden="true"></span><span class="visually-hidden">, ${strings.newsFlag}</span>`
-    : strings.draftsButton;
-}
-// On a narrow window the rail, and the logo at its head, are tucked away; the
-// top bar carries the logo instead, in the same dimmed ink.
-topbarEl.insertAdjacentHTML(
-  'afterbegin',
-  `<span class="topbar__logo" aria-hidden="true">${logo}</span>`,
-);
 
 let results: Draft[] = [];
-let lastRenderedId: string | null = null;
-let lastMode = store.state.mode;
+let shownId: string | null = null;
+let lastView: Mode | null = null;
 let lastTheme = effectiveTheme(theme);
-let searchWasOpen = false;
 let lastReplaced = store.state.replaced;
+let lastColumn = '';
+let searchWasOpen = false;
 let findWasOpen = false;
 let settingsWasOpen = false;
-let lastColumn = '';
+let trashWasOpen = false;
 /** True while an edge of the focus column is held: the drag owns the width. */
 let dragging = false;
-/** Whether the footer has had a caret to show since the editor came up. */
-let positioned = false;
 
 function paint(state: State): void {
   const active = store.active();
-  const switched = !!active && active.id !== lastRenderedId;
-
-  // Only reset the document when the draft itself changed — another draft, or
-  // this one rewritten by another tab or a restore: rewriting it on every
-  // keystroke would fight the caret and wipe CodeMirror's undo history.
-  let reset = false;
-  if (active && (switched || state.replaced !== lastReplaced)) {
-    editor.setText(active.text, active.caret, active.id);
-    lastRenderedId = active.id;
-    reset = true;
-  }
+  const switched = !!active && active.id !== shownId;
+  const rewritten = state.replaced !== lastReplaced;
   lastReplaced = state.replaced;
-  if (!active && lastRenderedId) {
-    editor.setText('');
-    lastRenderedId = null;
-    reset = true;
+
+  // Only when the draft itself changed — another one, or this one rewritten by
+  // another tab or a restore: setting it on every keystroke would fight the
+  // caret and wipe the undo history.
+  if (active && (switched || rewritten)) {
+    editor.show(active.id, active.text, active.caret);
+    shownId = active.id;
+    refreshOutline();
   }
 
   searchEl.hidden = !state.searchOpen;
   settingsEl.hidden = !state.settingsOpen;
+  trashEl.hidden = !state.trashOpen;
   if (!state.settingsOpen) pendingRestore = null;
   paintSettings(state, pendingRestore);
+  paintTrash(state);
   // Into the panel with the keyboard, so tab and escape work from the start.
-  if (state.settingsOpen && !settingsWasOpen) {
+  if (state.settingsOpen && !settingsWasOpen)
     settingsEl.querySelector<HTMLElement>('[data-action="backup"]')?.focus();
-  }
+  if (state.trashOpen && !trashWasOpen)
+    trashEl.querySelector<HTMLElement>('[data-action]')?.focus();
   settingsWasOpen = state.settingsOpen;
-  const covered = state.searchOpen || state.settingsOpen;
-  // Search and settings are veils over the page, like the bars: the text stays
-  // where it is underneath, seen through them and out of reach — no click,
-  // no tab stop — until they close.
-  mainEl.inert = covered;
+  trashWasOpen = state.trashOpen;
+  // What is under a panel is out of reach — no click, no tab stop — until it
+  // closes.
+  const covered = state.searchOpen || state.settingsOpen || state.trashOpen;
+  shellEl.inert = covered;
+  sheetEl.inert = state.railOpen && narrow.matches;
 
   if (state.searchOpen) {
     results = searchResults(state);
@@ -207,47 +188,49 @@ function paint(state: State): void {
   if (findWasOpen && !state.findOpen) find.close();
   findWasOpen = state.findOpen;
 
-  const modeChanged = state.mode !== lastMode;
-  if (modeChanged) {
-    lastMode = state.mode;
-    editor.setMode(state.mode);
-  }
-  // Arriving at the reading view, or at another draft while in it, picks the
-  // reading up where it was left.
-  if (active && state.mode === 'read' && (modeChanged || switched)) {
-    editor.setReadScroll(active.scroll ?? 0);
-  }
-
   applyTheme(state.theme);
+  const nowTheme = effectiveTheme(state.theme);
+  const view = viewOf(state);
+  const moved = view !== lastView;
+  panesEl.dataset.mode = view;
+  if (active && (moved || switched || rewritten || nowTheme !== lastTheme)) {
+    const arriving = moved || switched;
+    void reader.show(view !== 'write', nowTheme).then(() => {
+      // Arriving at the reading view, or at another draft while in it, picks
+      // the reading up where it was left.
+      if (arriving && view === 'read' && store.active() === active)
+        reader.setFraction(active.scroll ?? 0);
+    });
+  }
+  lastView = view;
+  lastTheme = nowTheme;
+
   shellEl.toggleAttribute('data-focus', state.focus);
-  if (!state.focus) delete shellEl.dataset.peek;
+  document.documentElement.toggleAttribute('data-rail-hidden', state.railHidden);
+  if (!state.focus) shellEl.removeAttribute('data-peek');
   if (dragging) {
     // The drag sets the width as it goes and stores it when let go.
   } else if (state.focusWidth)
     shellEl.style.setProperty('--focus-width', `${state.focusWidth}px`);
   else shellEl.style.removeProperty('--focus-width');
-  // Focus sets the source's column in the lines' padding, which CodeMirror
-  // measures once and keeps: a new column means measuring again, or a
-  // selection is drawn to the old one.
+  // The column is the lines' padding, which changes without the editor's own
+  // box changing: it has to be told to measure.
   const column = `${state.focus}:${state.focusWidth}`;
   if (column !== lastColumn) {
     lastColumn = column;
     requestAnimationFrame(() => editor.refresh());
   }
-  editor.setLineNumbers(state.lineNumbers && !state.focus && wide.matches);
+  editor.setLineNumbers(state.lineNumbers && !state.focus);
+  editor.setSpellcheck(state.spellcheck);
   if (state.readingFont === 'serif') document.documentElement.dataset.reading = 'serif';
   else delete document.documentElement.dataset.reading;
-  const nowTheme = effectiveTheme(state.theme);
-  if (nowTheme !== lastTheme) {
-    lastTheme = nowTheme;
-    editor.setTheme(nowTheme);
-  }
 
   // The tab strip and the history show which draft this is.
   const title = active ? draftTitle(active) : '';
   document.title = title ? `${title} – ${strings.appName}` : strings.appName;
+  bar.paint(state, view, state.railHidden || narrow.matches);
   paintRail(state);
-  paintRailButton(state);
+  paintNews(state);
   // An empty draft says what can be done with it; the first keystroke, or
   // anything else on screen, sends the hints away.
   hintsEl.hidden =
@@ -255,19 +238,26 @@ function paint(state: State): void {
     !state.loaded ||
     !active ||
     !!active.text ||
-    state.mode === 'read' ||
+    view === 'read' ||
     state.focus ||
-    covered ||
-    state.findOpen;
-  footer.paint(state, editor.getText());
-  // The caret's own moves reach the footer through `onCaret`. A paint places
-  // it only when the text was swapped under it, whose caret `setText` keeps
-  // from being reported, or when CodeMirror was not up yet to be asked.
-  if (reset || !positioned) {
-    const at = editor.position();
-    footer.position(at);
-    positioned = !!at;
-  }
+    state.findOpen ||
+    !!state.announce;
+  paintStatus();
+}
+
+function paintStatus(): void {
+  const reading = viewOf(store.state) === 'read';
+  status.paint(store.state, editor.getText(), reading ? null : editor.position());
+}
+
+/** The contents are read a moment after the typing stops, not on every key. */
+let outlineTimer: number | undefined;
+function refreshOutline(): void {
+  clearTimeout(outlineTimer);
+  outlineTimer = window.setTimeout(
+    () => bar.setOutline(outlineOf(editor.getText())),
+    250,
+  );
 }
 
 hintsEl.innerHTML = `
@@ -290,57 +280,31 @@ const focusExit = document.createElement('button');
 focusExit.type = 'button';
 focusExit.className = 'focus-exit';
 focusExit.innerHTML = withKey(strings.escKey, strings.focusExit);
-focusExit.addEventListener('click', () => {
-  store.setFocus(false);
-  if (store.state.mode !== 'read') editor.focus();
-});
-columnEl.append(focusExit);
+focusExit.addEventListener('click', toggleFocus);
+sheetEl.append(focusExit);
 
 /**
- * In focus the toolbar and the footer wait past the window's edges and come
- * back over the text while the pointer is at one of them — or on the bar
- * itself, or on a menu it opened, which tippy mounts inside it.
+ * In focus the bar waits past the window's edge and comes back over the text
+ * while the pointer is at the top, or on the bar itself.
  */
 const PEEK_EDGE = 40;
-function setPeek(edge: '' | 'top' | 'bottom'): void {
-  if ((shellEl.dataset.peek ?? '') === edge) return;
-  if (edge) shellEl.dataset.peek = edge;
-  else delete shellEl.dataset.peek;
-}
-/**
- * The way out sits in the bottom corner, inside the footer's edge: the
- * pointer on its way there must not bring the footer up over it.
- */
-const EXIT_ROOM = 24;
-function nearExit(x: number, y: number): boolean {
-  const box = focusExit.getBoundingClientRect();
-  return x >= box.left - EXIT_ROOM && y >= box.top - EXIT_ROOM;
-}
 /** How close the pointer comes before an edge of the column shows. */
 const HANDLE_NEAR = 48;
 const handles: HTMLElement[] = [];
 
-columnEl.addEventListener('mousemove', (event) => {
+sheetEl.addEventListener('mousemove', (event) => {
   if (!store.state.focus) return;
-  const box = columnEl.getBoundingClientRect();
-  const y = event.clientY - box.top;
-  const onToolbar = !!editorEl.querySelector('.bytemd-toolbar:hover');
-  const onFooter = footerEl.matches(':hover');
-  if (y < PEEK_EDGE || onToolbar) setPeek('top');
-  else if (
-    onFooter ||
-    (y > box.height - PEEK_EDGE && !nearExit(event.clientX, event.clientY))
-  )
-    setPeek('bottom');
-  else setPeek('');
+  const y = event.clientY - sheetEl.getBoundingClientRect().top;
+  const peek = y < PEEK_EDGE || $('bar').matches(':hover') || menuOpen();
+  shellEl.toggleAttribute('data-peek', peek);
   for (const handle of handles) {
     const at = handle.getBoundingClientRect();
     const near = Math.abs(event.clientX - (at.left + at.width / 2)) < HANDLE_NEAR;
     handle.classList.toggle('is-near', near);
   }
 });
-columnEl.addEventListener('mouseleave', () => {
-  setPeek('');
+sheetEl.addEventListener('mouseleave', () => {
+  if (!menuOpen()) shellEl.removeAttribute('data-peek');
   for (const handle of handles) handle.classList.remove('is-near');
 });
 
@@ -361,28 +325,18 @@ for (const side of ['start', 'end']) {
     handle.classList.add('is-dragging');
     dragging = true;
     const gutter =
-      parseFloat(getComputedStyle(columnEl).getPropertyValue('--gutter')) || 0;
+      parseFloat(getComputedStyle(sheetEl).getPropertyValue('--gutter')) || 0;
     const gap =
       parseFloat(getComputedStyle(handle).getPropertyValue('--handle-gap')) || 0;
     let width = 0;
-    // The lines' padding moves with the width, and CodeMirror has to measure
-    // it again or draws the caret and selection to the old column: once a
-    // frame, not once a pointer event.
-    let measuring = false;
     const move = (at: PointerEvent) => {
-      const box = columnEl.getBoundingClientRect();
+      const box = sheetEl.getBoundingClientRect();
       const half = Math.abs(at.clientX - (box.left + box.width / 2));
       width = Math.round(
         Math.min(box.width - 2 * gutter, Math.max(MIN_FOCUS_WIDTH, 2 * (half - gap))),
       );
       shellEl.style.setProperty('--focus-width', `${width}px`);
-      if (!measuring && store.state.mode === 'write') {
-        measuring = true;
-        requestAnimationFrame(() => {
-          measuring = false;
-          editor.refresh();
-        });
-      }
+      editor.refresh();
     };
     const end = () => {
       handle.classList.remove('is-dragging');
@@ -391,40 +345,38 @@ for (const side of ['start', 'end']) {
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
       if (width) store.setFocusWidth(width);
-      if (store.state.mode !== 'read') editor.focus();
+      focusText();
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
   });
   handle.addEventListener('dblclick', () => store.setFocusWidth(null));
-  columnEl.append(handle);
+  sheetEl.append(handle);
   handles.push(handle);
 }
 
 store.subscribe(paint);
 
-editor.onInput((text, caret) => store.write(text, caret));
+editor.onInput((text, caret) => {
+  store.write(text, caret);
+  reader.touch();
+  refreshOutline();
+});
 editor.onCaret((caret) => {
   store.moveCaret(caret);
-  footer.position(editor.position());
+  paintStatus();
 });
-editor.onFocusMode(toggleFocus);
-// Coming back to the text means the delete was not meant: enter must type a
-// newline again, not confirm.
-editor.onFocus(() => store.cancelDelete());
-editor.onReadScroll((fraction) => store.moveScroll(fraction));
-editor.onView((mode) => {
-  store.setMode(mode);
-  if (mode === 'write') editor.focus();
-});
+reader.onFraction((fraction) => store.moveScroll(fraction));
+narrow.addEventListener('change', () => paint(store.state));
 
 // ---------- actions ----------
 
 async function copyAll(): Promise<void> {
   try {
     await navigator.clipboard.writeText(editor.getText());
-    footer.acknowledge('copy', strings.copied);
+    bar.copied();
+    store.flash(strings.copied);
   } catch {
     // Clipboard denied: select the draft instead, so ⌘C is one key away.
     editor.selectAll();
@@ -445,7 +397,6 @@ function exportDraft(): void {
   const text = editor.getText();
   const name = `${slugOf(text, store.active()?.name)}.md`;
   download(new Blob([text], { type: 'text/markdown' }), name);
-  footer.acknowledge('export', strings.exported(name));
   store.flash(strings.exported(name));
 }
 
@@ -551,19 +502,98 @@ function cancelRestore(): void {
 
 function closeSettings(): void {
   store.setSettings(false);
-  editor.focus();
+  focusText();
 }
 
+/** At once, with no question: it can be undone, and waits in the trash. */
 function deleteDraft(): void {
-  if (store.requestDelete() === 'deleted') {
-    // An empty draft goes without an undo offer, so it gets a plain notice.
-    if (!store.state.deleted) store.flash(strings.deletedEmpty);
-    editor.focus();
-  }
+  void store.remove();
+  if (!store.state.deleted) store.flash(strings.deletedEmpty);
+  focusText();
 }
 
 function undoDelete(): void {
-  if (store.undoRemove()) editor.focus();
+  if (store.undoRemove()) focusText();
+}
+
+function closeTrash(): void {
+  store.setTrash(false);
+  focusText();
+}
+
+/** A task box ticked in the preview is ticked in the text. */
+function tickTask(at: number): void {
+  const edit = toggleTask(editor.getText(), at);
+  if (edit) editor.replace([edit], edit.text);
+}
+
+function goToHeading(at: number): void {
+  const view = viewOf(store.state);
+  if (view !== 'read') {
+    editor.select(at, at);
+    editor.scrollToOffset(at);
+  }
+  if (view !== 'write') reader.goToHeading(at);
+  focusText();
+}
+
+/** Beside the text on a wide window, over it on a narrow one. */
+function toggleRail(): void {
+  if (!narrow.matches) {
+    store.setRailHidden(!store.state.railHidden);
+    // Put away with the keyboard in it, it would take the keyboard along.
+    if (store.state.railHidden && railEl.contains(document.activeElement)) focusText();
+  } else if (store.state.railOpen) closeRail();
+  else store.setRail(true);
+}
+
+/** The list over the text had the keyboard taken from it; now it goes back. */
+function closeRail(): void {
+  store.setRail(false);
+  focusText();
+}
+
+/**
+ * Chrome opens the panel only while a click is being answered, so the tab it
+ * opens beside is looked up beforehand. A tab keeps its id in any window.
+ */
+let tabId: number | undefined;
+if (place === 'tab') void chrome.tabs.getCurrent().then((tab) => (tabId = tab?.id));
+
+async function openPanel(): Promise<void> {
+  try {
+    if (tabId === undefined) throw new Error('no tab');
+    await chrome.sidePanel.open({ tabId });
+  } catch {
+    store.flash(strings.panelFailed);
+  }
+}
+
+/** What the bar, the dock and the menu ask for. */
+function act(action: Action): void {
+  if (action === 'rail') toggleRail();
+  else if (action === 'new') createDraft();
+  else if (action === 'search') store.setSearch(true);
+  else if (action === 'copy') void copyAll();
+  else if (action === 'find') openFind();
+  else if (action === 'focus') toggleFocus();
+  else if (action === 'export') exportDraft();
+  else if (action === 'delete') deleteDraft();
+  else if (action === 'panel') void openPanel();
+  else if (action === 'tab') void chrome.runtime.sendMessage('open-tab');
+  else if (action === 'pin') {
+    const draft = store.active();
+    if (draft) store.setPinned(draft.id, !draft.pinned);
+    focusText();
+  } else if (action === 'rename') {
+    // Its name is typed in the list, so the list has to be there.
+    if (narrow.matches) store.setRail(true);
+    else store.setRailHidden(false);
+    if (store.state.activeId) store.startRename(store.state.activeId);
+  } else if (action === 'shortcuts') {
+    store.setSettings(true);
+    document.getElementById('settings-shortcuts')?.scrollIntoView();
+  }
 }
 
 /**
@@ -596,7 +626,7 @@ async function openBackup(file: File): Promise<boolean> {
  * file. A `.zip` of notes and a backup bring in many drafts at once, so they
  * come in only through the settings' own buttons — `open` and `restore` — and
  * a drop of either is turned away with a word on where to take it. Nothing
- * is taken silently: the footer says what happened.
+ * is taken silently: a notice says what happened.
  */
 async function openFiles(
   files: File[],
@@ -639,7 +669,7 @@ async function openFiles(
       opened += 1;
     }
   }
-  if (opened) editor.focus();
+  if (opened) focusText();
   if (failed) store.flash(strings.zipFailed);
   else if (accepted.length < files.length) store.flash(strings.dropOnly);
   else if (opened) store.flash(strings.dropped(opened));
@@ -659,7 +689,7 @@ function toggleTheme(): void {
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
- * A theme chosen by hand — the footer's switch or the settings — fades from
+ * A theme chosen by hand — the list's switch or the settings — fades from
  * one to the other: the browser photographs the page, applies the theme and
  * crossfades the two (`pad.css`), so nothing has to animate its own colours
  * and mermaid redrawing its diagrams happens out of sight. A choice that
@@ -676,42 +706,37 @@ function changeTheme(choice: ThemeChoice): void {
   document.startViewTransition(() => store.setTheme(choice));
 }
 
-/** Leaving a view for `write` hands the caret straight back to the text. */
 function toggleMode(mode: 'split' | 'read'): void {
+  // One column has no room for split, and would only forget the view without
+  // showing a change.
+  if (mode === 'split' && narrow.matches) return;
   store.toggleMode(mode);
-  if (store.state.mode === 'write') editor.focus();
+  focusText();
 }
 
-/** In and out of focus; the caret goes back to the text either way. */
 function toggleFocus(): void {
   store.setFocus(!store.state.focus);
-  if (store.state.mode !== 'read') editor.focus();
-}
-
-function backToWriting(): void {
-  store.setMode('write');
-  editor.focus();
+  focusText();
 }
 
 function openDraft(id: string): void {
   store.open(id);
-  editor.focus();
+  focusText();
 }
 
 function createDraft(): void {
   store.create();
-  editor.focus();
+  focusText();
 }
 
 function closeSearch(): void {
   store.setSearch(false);
-  editor.focus();
+  focusText();
 }
 
 /** Reading has no source to search, so there `⌘F` stays Chrome's. */
 function openFind(): boolean {
-  const { mode, searchOpen, settingsOpen } = store.state;
-  if (mode === 'read' || searchOpen || settingsOpen) return false;
+  if (store.state.mode === 'read' || shellEl.inert) return false;
   store.setFind(true);
   find.open();
   return true;
@@ -719,7 +744,7 @@ function openFind(): boolean {
 
 function closeFind(): void {
   store.setFind(false);
-  editor.focus();
+  focusText();
 }
 
 // ---------- events ----------
@@ -727,11 +752,9 @@ function closeFind(): void {
 const actionOf = (event: Event): string | undefined =>
   (event.target as HTMLElement).closest<HTMLElement>('[data-action]')?.dataset.action;
 
-topbarEl.addEventListener('click', (event) => {
-  const action = actionOf(event);
-  // The view switch is on the toolbar at every width now, so the top bar only
-  // opens the drafts.
-  if (action === 'rail') store.setRail(!store.state.railOpen);
+$('rail-veil').addEventListener('click', closeRail);
+noticeEl.addEventListener('click', (event) => {
+  if (actionOf(event) === 'undo') undoDelete();
 });
 
 railEl.addEventListener('click', (event) => {
@@ -740,11 +763,15 @@ railEl.addEventListener('click', (event) => {
   );
   if (!target) return;
   if (target.dataset.action === 'rename') store.startRename(target.dataset.id!);
+  else if (target.dataset.action === 'pin')
+    store.setPinned(target.dataset.id!, target.getAttribute('aria-pressed') !== 'true');
   else if (target.dataset.id) openDraft(target.dataset.id);
   else if (target.dataset.action === 'new') createDraft();
   else if (target.dataset.action === 'search') store.setSearch(true);
   else if (target.dataset.action === 'settings') store.setSettings(true);
-  else if (target.dataset.action === 'close') store.setRail(false);
+  else if (target.dataset.action === 'trash') store.setTrash(true);
+  else if (target.dataset.action === 'theme') toggleTheme();
+  else if (target.dataset.action === 'close') closeRail();
 });
 
 /*
@@ -774,13 +801,13 @@ railEl.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') {
     event.preventDefault();
     commitRename(field);
-    editor.focus();
+    focusText();
   } else if (event.key === 'Escape') {
     // Kept from the page's own escape, which would close the rail as well.
     event.preventDefault();
     event.stopPropagation();
     store.cancelRename();
-    editor.focus();
+    focusText();
   } else if (isAppChord(event)) commitRename(field);
 });
 
@@ -789,36 +816,22 @@ railEl.addEventListener('focusout', (event) => {
   if (field) commitRename(field);
 });
 
-/**
- * Where the caret goes after a footer button. A click — `detail` counts the
- * clicks — hands it back to the text, so copying or switching the theme with
- * the mouse never leaves the next keystroke typed into a button. Enter or
- * space on a focused button leaves it there, where a keyboard user is
- * tabbing. Delete is the exception on its first press: focus stays put, so
- * enter can confirm — the editor taking focus would cancel it.
- */
-footerEl.addEventListener('click', (event) => {
-  const action = actionOf(event);
-  if (action === 'copy') void copyAll();
-  else if (action === 'export') exportDraft();
-  else if (action === 'delete') deleteDraft();
-  else if (action === 'undo') undoDelete();
-  else if (action === 'theme') toggleTheme();
-  if (event.detail > 0 && action !== 'delete') editor.focus();
-});
-
-// Leaving the delete button for another control is leaving the question
-// unanswered: the button stops waiting for its second press. Focus going
-// nowhere (`relatedTarget` null, a click on bare page) keeps it waiting.
-const deleteButton = footerEl.querySelector<HTMLElement>('[data-action="delete"]')!;
-deleteButton.addEventListener('focusout', (event) => {
-  if (event.relatedTarget) store.cancelDelete();
-});
-
 searchEl.addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement;
   if (input.classList.contains('search__input')) store.setQuery(input.value);
 });
+
+// A click beside a panel's card closes it, as escape does.
+for (const [panel, close] of [
+  [searchEl, closeSearch],
+  [settingsEl, closeSettings],
+  [trashEl, closeTrash],
+] as const)
+  panel.addEventListener('pointerdown', (event) => {
+    if (event.target !== panel) return;
+    event.preventDefault();
+    close();
+  });
 
 searchEl.addEventListener('click', (event) => {
   const id = (event.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id;
@@ -837,6 +850,8 @@ settingsEl.addEventListener('click', (event) => {
   else if (action === 'restore-cancel') cancelRestore();
   else if (action === 'export-all') exportAll();
   else if (action === 'open-files') pickFiles('.md,.markdown,.txt,.zip', true);
+  else if (action === 'spellcheck')
+    store.setSpellcheck(target?.dataset.spellChoice === 'on');
   else if (action === 'line-numbers')
     store.setLineNumbers(target?.dataset.linesChoice === 'on');
   else if (action === 'reading-font') {
@@ -866,35 +881,30 @@ searchEl.addEventListener('mousemove', (event) => {
   }
 });
 
-// The footer's theme label — and mermaid's palette — follow the system when
+// The theme switch's label — and mermaid's palette — follow the system when
 // nothing is pinned.
 window
   .matchMedia('(prefers-color-scheme: light)')
   .addEventListener('change', () => paint(store.state));
-wide.addEventListener('change', () => paint(store.state));
 
-/**
- * Every chord here is deliberately one ByteMD and CodeMirror leave alone.
- *
- * Both register keymaps on the editor element, which sees a key before this
- * listener does, so a shared chord is simply lost: ⌘K writes a link, ⌘⇧C
- * writes a code block, ⌘D deletes a line. Rather than race them from the
- * capture phase, the app moved to shift-chords none of them claim — ⌘⇧F,
- * ⌘⇧D, ⌘⇧A, ⌘⇧P — and CodeMirror lets those bubble up untouched. Adding a
- * shortcut means checking both keymaps first; `⌘S`, `⌘F` and `⌘G` survive
- * only because the `save`, `find` and `findNext` commands CodeMirror binds
- * them to are never defined — loading its search addon would take them away.
+/*
+ * Every chord here is one the editor leaves alone. CodeMirror's keymap is on
+ * the editor element, which sees a key before this listener does, so a shared
+ * chord is simply lost: ⌘K writes a link, ⌘⇧C a code block. `editor.ts` takes
+ * `⌘/` back from it. Adding a shortcut means checking both `commands.ts` and
+ * CodeMirror's `defaultKeymap` first; its search keymap is never loaded, or it
+ * would take `⌘F` and `⌘G`.
  */
 /**
  * The chords the handler below answers, for the rename field to keep its name
- * before one of them takes the page elsewhere. Kept beside the handler: a
- * chord added there belongs here too.
+ * and an open menu to close before one of them takes the page elsewhere. Kept
+ * beside the handler: a chord added there belongs here too.
  */
 function isAppChord(event: KeyboardEvent): boolean {
   if (!isMod(event)) return false;
   const key = shortcutKey(event);
   // `/` sits on a shifted key on some layouts, so it is matched either way.
-  if (event.key === '/' || key === 'g') return true;
+  if (event.key === '/' || event.key === '\\' || key === 'g') return true;
   if (event.shiftKey)
     return (
       ['f', 'p', 'd', 'a'].includes(key) ||
@@ -910,6 +920,8 @@ window.addEventListener('keydown', (event) => {
   const key = shortcutKey(event);
 
   if (isMod(event)) {
+    // An open menu would stay over whatever the chord brings up.
+    if (isAppChord(event)) closeMenu();
     if (key === 'f' && event.shiftKey) {
       event.preventDefault();
       if (state.searchOpen) closeSearch();
@@ -918,6 +930,9 @@ window.addEventListener('keydown', (event) => {
       // `/` sits on a shifted key on some layouts, so shift is not checked here.
       event.preventDefault();
       toggleMode('split');
+    } else if (event.key === '\\') {
+      event.preventDefault();
+      toggleRail();
     } else if (key === 'p' && event.shiftKey) {
       event.preventDefault();
       toggleMode('read');
@@ -944,6 +959,17 @@ window.addEventListener('keydown', (event) => {
     } else if (key === 'g' && state.findOpen && !state.searchOpen) {
       event.preventDefault();
       find.next(event.shiftKey ? -1 : 1);
+    }
+    return;
+  }
+
+  // A menu closes itself on escape, and the press ends there.
+  if (menuOpen()) return;
+
+  if (state.trashOpen) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeTrash();
     }
     return;
   }
@@ -978,56 +1004,19 @@ window.addEventListener('keydown', (event) => {
 
   if (state.railOpen && event.key === 'Escape') {
     event.preventDefault();
-    store.setRail(false);
+    closeRail();
     return;
   }
 
-  if (state.pendingDelete) {
-    if (event.key === 'Enter') {
-      // Enter confirms only from the delete button itself, or with focus
-      // nowhere in particular. On any other control it means that control:
-      // tabbing from delete to "copy" and pressing enter must copy, not
-      // delete the draft.
-      const focused = document.activeElement;
-      if (focused !== deleteButton && focused !== document.body) {
-        store.cancelDelete();
-        return;
-      }
-      event.preventDefault();
-      deleteDraft();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      // Escape means "not this": back to the text, wherever focus was.
-      store.cancelDelete();
-      editor.focus();
-    }
-    return;
-  }
-
-  if (state.deleted && event.key === 'Escape') {
-    event.preventDefault();
-    undoDelete();
-    return;
-  }
-
-  if (state.findOpen && event.key === 'Escape') {
-    event.preventDefault();
-    closeFind();
-    return;
-  }
-
-  // Focus is left first, onto the view it was in; the next escape goes on
-  // from there to writing, as it would have without focus.
-  if (state.focus && event.key === 'Escape') {
-    event.preventDefault();
-    store.setFocus(false);
-    return;
-  }
-
-  if (event.key === 'Escape' && state.mode !== 'write') {
-    event.preventDefault();
-    backToWriting();
-  }
+  if (event.key !== 'Escape') return;
+  // One thing at a time, the last one opened first. Split is a way of working,
+  // not something open, and stays.
+  if (state.findOpen) closeFind();
+  else if (state.announce) store.dismissNews();
+  else if (state.focus) toggleFocus();
+  else if (state.mode === 'read') toggleMode('read');
+  else return;
+  event.preventDefault();
 });
 
 /**
@@ -1083,12 +1072,13 @@ window.addEventListener(
   true,
 );
 
-// Closing the tab right after a keystroke must not cost that keystroke.
+// Closing the tab right after a keystroke must not cost that keystroke. Back
+// in sight, perhaps the next day, the list's "now" and "Today" are read again.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     store.flushSync();
     void store.flush();
-  }
+  } else paint(store.state);
 });
 window.addEventListener('pagehide', () => store.flushSync());
 
@@ -1096,13 +1086,12 @@ window.addEventListener('pagehide', () => store.flushSync());
 
 const booted = store
   .load(() => editor.getText())
-  .then((active) => {
-    if (active) {
-      editor.setText(active.text, active.caret, active.id);
-      lastRenderedId = active.id;
-    }
+  .then(() => {
     paint(store.state);
-    editor.focus();
+    focusText();
+    // Asks Chrome not to clear the drafts when the disk runs low. It answers
+    // by itself, with no prompt, and may say no.
+    void navigator.storage?.persist?.().catch(() => false);
   });
 
 paint(store.state);

@@ -1,8 +1,9 @@
 /**
- * Two copies of one draft, put together. The text and the name change apart
- * — a rename leaves the text alone, and typing leaves the name — so each one
- * keeps its own clock: `updatedAt` for the text, which also orders the rail,
- * and `nameAt` for the name. Whichever copy changed a field last gives it.
+ * Two copies of one draft, put together. The text and what is said about it
+ * change apart — a rename, a pin or a delete leaves the text alone, and
+ * typing leaves them — so each one keeps its own clock: `updatedAt` for the
+ * text, which also orders the rail, and one more for each of `SIDES`.
+ * Whichever copy changed a field last gives it.
  *
  * Without this, a rename would be lost on its way anywhere: another tab sees
  * the same text and keeps its own copy, the disk lets an older caret save
@@ -10,9 +11,19 @@
  */
 import type { Draft } from './types.ts';
 
-/** Whether `a` was renamed — or had its name cleared — after `b`. */
-export function renamedLater(a: Draft, b: Draft): boolean {
-  return (a.nameAt ?? 0) > (b.nameAt ?? 0);
+/** The fields that change without the text, each with the clock that dates it. */
+const SIDES = [
+  ['name', 'nameAt'],
+  ['pinned', 'pinAt'],
+  ['trashed', 'trashAt'],
+] as const;
+
+const later = (a: Draft, b: Draft, clock: (typeof SIDES)[number][1]) =>
+  (a[clock] ?? 0) > (b[clock] ?? 0);
+
+/** Whether `a` was renamed, pinned or deleted — or had it undone — after `b`. */
+export function marksLater(a: Draft, b: Draft): boolean {
+  return SIDES.some(([, clock]) => later(a, b, clock));
 }
 
 /** Whether `incoming` brings text newer than `local`'s, and not the same. */
@@ -20,15 +31,18 @@ export function hasNewerText(local: Draft, incoming: Draft): boolean {
   return incoming.updatedAt > local.updatedAt && incoming.text !== local.text;
 }
 
-/** Whether `incoming` brings a different name, given or cleared later. */
-export function hasNewerName(local: Draft, incoming: Draft): boolean {
-  return renamedLater(incoming, local) && incoming.name !== local.name;
+/** Whether `incoming` brings a different name, pin or delete, changed later. */
+export function hasNewerMarks(local: Draft, incoming: Draft): boolean {
+  return SIDES.some(
+    ([field, clock]) => later(incoming, local, clock) && incoming[field] !== local[field],
+  );
 }
 
 /**
  * `incoming` laid over `base`: the text and everything with it from
- * `incoming` when `textFromIncoming`, otherwise from `base`, and the name
- * from whichever was renamed last. A new object; neither copy is touched.
+ * `incoming` when `textFromIncoming`, otherwise from `base`, and each of the
+ * other fields from whichever changed it last. A new object; neither copy is
+ * touched.
  */
 export function mergeDraft(
   base: Draft,
@@ -36,10 +50,12 @@ export function mergeDraft(
   textFromIncoming: boolean,
 ): Draft {
   const merged: Draft = textFromIncoming ? { ...incoming } : { ...base };
-  const named = renamedLater(incoming, base) ? incoming : base;
-  delete merged.name;
-  delete merged.nameAt;
-  if (named.name) merged.name = named.name;
-  if (named.nameAt !== undefined) merged.nameAt = named.nameAt;
+  for (const [field, clock] of SIDES) {
+    const from = later(incoming, base, clock) ? incoming : base;
+    delete merged[field];
+    delete merged[clock];
+    if (from[field]) Object.assign(merged, { [field]: from[field] });
+    if (from[clock] !== undefined) merged[clock] = from[clock];
+  }
   return merged;
 }

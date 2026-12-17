@@ -11,7 +11,10 @@ interface Node {
   children?: Node[];
 }
 
-const parser = unified().use(remarkParse).use(remarkMath).use(strictDollars);
+const parser = unified()
+  .use(remarkParse)
+  .use(remarkMath)
+  .use(strictDollars as never);
 
 /** The formulas in a line of markdown, in order. */
 function formulas(markdown: string): string[] {

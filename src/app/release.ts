@@ -12,3 +12,8 @@ export function isFeatureRelease(previous: string | undefined, current: string):
   const [wasMajor = 0, wasMinor = 0] = parts(previous);
   return major > wasMajor || (major === wasMajor && minor > wasMinor);
 }
+
+/** A new major introduces itself once, over the page (`news.ts`). */
+export function isMajorRelease(previous: string | undefined, current: string): boolean {
+  return !!previous && (parts(current)[0] ?? 0) > (parts(previous)[0] ?? 0);
+}

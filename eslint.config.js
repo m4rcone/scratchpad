@@ -15,6 +15,11 @@ export default tseslint.config(
     },
   },
   {
+    // Copied as it is into the extension, outside the bundle.
+    files: ['public/**/*.js'],
+    languageOptions: { globals: { document: 'readonly', localStorage: 'readonly' } },
+  },
+  {
     // Build scripts run on Node, outside the bundle.
     files: ['scripts/**/*.mjs', 'eslint.config.js'],
     languageOptions: {

@@ -1,49 +1,42 @@
 /*
- * Palette and typography follow the product prototype. Dark is the default;
- * light comes from the system unless a choice is pinned on <html data-theme>.
- * One layout: a rail beside the column on wide screens, and the same rail as
- * an overlay under a top bar on narrow ones.
+ * A sheet on a desk: the text lies on a sheet, set off from the ground that
+ * carries the list and the controls. Dark is the default; light comes from the
+ * system unless a choice is pinned on <html data-theme>. Blue is kept for the
+ * caret, the selection and the one main action.
+ *
+ * Up to 720px — the side panel, a split window — the list opens over the sheet
+ * and the actions move to a dock at the foot. That width is also `narrow` in
+ * `main.ts`. How large a control is follows the pointer, not the width: the
+ * side panel is used with a mouse.
  */
 :root {
-  --bg: #0f0f10;
-  --ink: #e8e6e2;
-  --muted: #9a968e;
-  /* 5:1 on the background: the dimmest text still reads at 12.5px (WCAG AA). */
-  --mark: #85827b;
-  --hair: #26262a;
-  --accent: #86a9ea;
-  --code: #c9b48a;
-  --code-bg: #16161a;
-  /* Strong enough to find at a glance (1.7:1 on the background) with the
-     text over it still at 9:1. */
-  --selection: rgba(134, 169, 234, 0.28);
-  /* Find's matches, and search's: a warm wash, so a match is never mistaken
-     for the selection beside it (2:1 on the background, the text 7.7:1). */
-  --match: rgba(201, 180, 138, 0.32);
-  --danger: #f0736c;
-  /* The edge of a block that scrolls sideways. Black is lost on the dark
-     background, so dark gets a faint light edge instead. */
-  --scroll-shadow: rgba(255, 255, 255, 0.2);
-  /* The open draft in the rail, the view that is on: a wash of the accent. */
-  --tint: rgba(134, 169, 234, 0.1);
-  /* Behind the note a dragged file brings up. */
-  --scrim: rgba(15, 15, 16, 0.86);
-  /* The toolbar and the footer, which float over the text: the page's own
-     ground, a little see-through. */
-  --bar: color-mix(in srgb, var(--bg) var(--bar-opacity), transparent);
-  --bar-opacity: 90%;
-  /* How much the bars, and search and settings over the page, soften the text
-     that shows through them. */
-  --bar-blur: 4px;
-  /* Under what floats over the text: the find panel. */
-  --float-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-  /* Layers: what sits beside the text is a step lighter than the page, and
-     what floats over it a step more, so depth reads without a shadow to carry
-     it. The dimmest ink still clears 4.5:1 on both (4.8:1 and 4.6:1). */
-  --surface: #131315;
-  --raised: #18181b;
-  /* A hover on a layer: a wash of the ink, so it shows on any of them. */
-  --wash: color-mix(in srgb, var(--ink) 6%, transparent);
+  --desk: #171717;
+  /* The sheet, and what else the text lies on. */
+  --bg: #202020;
+  --ink: #ececec;
+  --muted: #a4a4a4;
+  /* Markers and counts: 4.5:1 or more on the sheet and on a code block's
+     ground, so the dimmest text still reads. */
+  --mark: #949494;
+  --hair: #363636;
+  --accent: #93abff;
+  --on-accent: #171717;
+  --code: #d8b674;
+  --selection: #2c3457;
+  /* Find's matches, and search's: warm, so never mistaken for the selection. */
+  --match: rgba(216, 182, 116, 0.34);
+  --danger: #f58a83;
+  /* The edge of what scrolls: black would be lost on the dark ground. */
+  --scroll-shadow: rgba(255, 255, 255, 0.1);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --raised: #282828;
+  --segment: #454545;
+  --sheet-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --float-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  /* Washes of the ink: they show on any ground, and let the selection, which
+     is drawn under the text's lines, through. */
+  --wash: color-mix(in srgb, var(--ink) 8%, transparent);
+  --code-bg: color-mix(in srgb, var(--ink) 6%, transparent);
 
   --mono:
     ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
@@ -53,15 +46,15 @@
   --serif:
     'Iowan Old Style', Charter, 'Bitstream Charter', 'Sitka Text', Cambria, ui-serif,
     Georgia, serif;
-  /* A serif reads smaller than the sans at the same size. */
-  --serif-size: 17px;
   --editor-size: 15px;
   --editor-line: 1.7;
-  --preview-size: 16px;
-  --preview-line: 1.65;
-  --ui-size: 12.5px;
-  --measure: 72ch;
-  --gutter: 56px;
+  --ui-size: 13.5px;
+  --small: 12.5px;
+  /* The text's column, in both panes: about 72 characters as it is written,
+     and 80 as it is read. */
+  --measure: 660px;
+  --gutter: 48px;
+  --rail: 244px;
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -70,50 +63,47 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
-    --bg: #fbfaf8;
-    --ink: #1a1a1c;
-    --muted: #5f5c56;
-    --mark: #6e6b64;
-    --hair: #e2dfd8;
-    --accent: #2f5fbe;
-    /* 5:1 on the code background (WCAG AA). */
-    --code: #7d6229;
-    --code-bg: #f2f0ea;
-    --selection: rgba(47, 95, 190, 0.22);
-    --match: rgba(138, 109, 47, 0.38);
-    --danger: #c9342c;
-    --scroll-shadow: rgba(0, 0, 0, 0.16);
-    --tint: rgba(47, 95, 190, 0.08);
-    --scrim: rgba(251, 250, 248, 0.9);
-    --float-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
-    /* The light veil is a touch thinner: dark letters fade faster under it. */
-    --bar-opacity: 88%;
-    /* 4.8:1 for the dimmest ink on the rail. */
-    --surface: #f5f3ef;
+    --desk: #efefef;
+    --bg: #ffffff;
+    --ink: #161616;
+    --muted: #5f5f5f;
+    --mark: #6b6b6b;
+    --hair: #e0e0e0;
+    --accent: #2450e6;
+    --on-accent: #ffffff;
+    --code: #85590a;
+    --selection: #d6defb;
+    --match: rgba(214, 158, 46, 0.4);
+    --danger: #c22f27;
+    --scroll-shadow: rgba(0, 0, 0, 0.1);
+    --scrim: rgba(40, 40, 40, 0.28);
     --raised: #ffffff;
+    --segment: #ffffff;
+    --sheet-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    --float-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
     color-scheme: light;
   }
 }
 
 :root[data-theme='light'] {
-  --bg: #fbfaf8;
-  --ink: #1a1a1c;
-  --muted: #5f5c56;
-  --mark: #6e6b64;
-  --hair: #e2dfd8;
-  --accent: #2f5fbe;
-  --code: #7d6229;
-  --code-bg: #f2f0ea;
-  --selection: rgba(47, 95, 190, 0.22);
-  --match: rgba(138, 109, 47, 0.38);
-  --danger: #c9342c;
-  --scroll-shadow: rgba(0, 0, 0, 0.16);
-  --tint: rgba(47, 95, 190, 0.08);
-  --scrim: rgba(251, 250, 248, 0.9);
-  --float-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
-  --bar-opacity: 88%;
-  --surface: #f5f3ef;
+  --desk: #efefef;
+  --bg: #ffffff;
+  --ink: #161616;
+  --muted: #5f5f5f;
+  --mark: #6b6b6b;
+  --hair: #e0e0e0;
+  --accent: #2450e6;
+  --on-accent: #ffffff;
+  --code: #85590a;
+  --selection: #d6defb;
+  --match: rgba(214, 158, 46, 0.4);
+  --danger: #c22f27;
+  --scroll-shadow: rgba(0, 0, 0, 0.1);
+  --scrim: rgba(40, 40, 40, 0.28);
   --raised: #ffffff;
+  --segment: #ffffff;
+  --sheet-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --float-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
   color-scheme: light;
 }
 
@@ -121,6 +111,13 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Where a scrollbar takes room of its own — Windows, Linux, some Macs — it is
+   a thin one, in the ink, with no track over the sheet. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
 }
 
 /* A `display` rule outranks the hidden attribute — say it once, for everyone. */
@@ -133,9 +130,10 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--desk);
   color: var(--ink);
   font-family: var(--sans);
+  font-size: var(--ui-size);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -145,7 +143,6 @@ body {
 
 a {
   color: inherit;
-  text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -162,813 +159,14 @@ button {
 
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
-/* Full-width rows in a scrolling list, and the undo inside the status that
-   clips its overflow, would have the ring's sides cut off; it goes inside. */
-.rail__row:focus-visible,
-.result:focus-visible,
-.footer__status :focus-visible {
-  outline-offset: -2px;
-}
-
-.shell {
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.main {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-}
-
-/* ---------- rail ---------- */
-
-/* Only the list scrolls: the foot with "new draft" and search stays put,
-   however many drafts pile up above it. */
-.rail {
-  width: 240px;
-  flex: none;
-  padding: 0 0 0 var(--safe-left);
-  border-right: 1px solid var(--hair);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  font-size: var(--ui-size);
-}
-
-.rail__list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-top: 24px;
-  display: flex;
-  flex-direction: column;
-  /* The edge shadow of a wide code block or table (`bytemd.css`), turned on
-     its side: a soft shadow at the top or bottom while drafts still hide
-     there, none at either end of the scroll or when the list fits. */
-  --cover: var(--surface);
-  background:
-    linear-gradient(to bottom, var(--cover) 30%, transparent) top / 100% 40px no-repeat
-      local,
-    linear-gradient(to top, var(--cover) 30%, transparent) bottom / 100% 40px no-repeat
-      local,
-    radial-gradient(farthest-side at 50% 0, var(--scroll-shadow), transparent) top / 100%
-      14px no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, var(--scroll-shadow), transparent) bottom /
-      100% 14px no-repeat scroll,
-    var(--cover);
-}
-
-/* The logo, in the dimmed ink of the rail's labels: present, never loud. The
-   mark is cut out of the tile, so the page's own background shows through.
-   The head is as tall as the editor's toolbar beside it, hairline included,
-   so the logo sits on the line of the toolbar's icons and the two hairlines
-   run across the window as one. */
-.rail__head {
-  flex: none;
-  height: 44px;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--hair);
-  display: flex;
-  align-items: center;
-  color: var(--mark);
-}
-
-.rail__head svg {
-  flex: none;
-  width: 20px;
-  height: 20px;
-}
-
-/* The name beside the logo, in the text's own ink: the logo stays dimmed. */
-.rail__name-mark {
-  margin-left: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-/* New draft, the one action the rail is for, first and in the accent: the
-   same line as the actions at the foot, word on the left and key on the right. */
-.rail__create {
-  flex: none;
-  padding: 16px 24px 0;
-}
-
-.rail__new {
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 5px 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  color: var(--accent);
-  border-radius: 5px;
-}
-
-.rail__new .rail__keys {
-  color: inherit;
-  opacity: 0.75;
-}
-
-.rail__group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 18px;
-}
-
-.rail__label,
-.rail__empty {
-  color: var(--mark);
-  padding: 0 24px 12px;
-}
-
-/* The day a group belongs to reads as a heading over its drafts, not as one
-   more of them: small capitals, tracked, a step bolder. */
-.rail__label {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding-bottom: 8px;
-}
-
-/* Every row's text starts on the labels' edge, 24px in: the 3px border is
-   part of that inset, so the open draft's accent does not push it over. */
-.rail__row {
-  display: flex;
-  width: 100%;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 24px 7px 21px;
-  border-left: 3px solid transparent;
-}
-
-.rail__row.is-active {
-  border-left-color: var(--accent);
-  background: var(--tint);
-}
-
-.rail__title {
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.rail__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rail__row.is-active .rail__title {
-  color: var(--ink);
-}
-
-.rail__time {
-  color: var(--mark);
-  flex: none;
-}
-
-/*
- * Renaming. The pencil sits where the time is, over the row's right end, and
- * takes its place under the pointer or the keyboard: the title never narrows
- * or moves for it. It is see-through rather than hidden at rest, so tabbing
- * still reaches it. Its icon's right edge is the row's text edge, 24px in.
- */
-.rail__item {
-  position: relative;
-}
-
-.rail__rename {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 17px;
-  width: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--mark);
-  opacity: 0;
-}
-
-.rail__item:focus-within .rail__rename {
-  opacity: 1;
-}
-
-.rail__item:focus-within .rail__time {
-  visibility: hidden;
-}
-
-/* Without a pointer to hover, the open draft's pencil stays out. */
-@media (hover: none) {
-  .rail__item.is-active .rail__rename {
-    opacity: 1;
-  }
-
-  .rail__item.is-active .rail__time {
-    visibility: hidden;
-  }
-}
-
-/* The field takes the row's place, in the row's own type and inset, on the
-   open draft's wash: what is typed stands where the title was. */
-.rail__input {
-  display: block;
-  width: 100%;
-  padding: 6px 23px 6px 20px;
-  border: none;
-  border-left: 3px solid var(--accent);
-  border-radius: 0;
-  background: var(--tint);
-  color: var(--ink);
-  font: inherit;
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-}
-
-.rail__input::placeholder {
-  color: var(--mark);
-}
-
-/* On the accent's wash the dimmest ink falls under 4.5:1; one step up holds. */
-.rail__row.is-active .rail__time,
-.result.is-active .result__time {
-  color: var(--muted);
-}
-
-/* Its hairline runs the rail's full width, like the head's; the actions keep
-   the 24px inset. */
-.rail__foot {
-  flex: none;
-  padding: 10px 24px calc(16px + var(--safe-bottom));
-  border-top: 1px solid var(--hair);
-  display: flex;
-  flex-direction: column;
-  color: var(--muted);
-}
-
-/* One action per line: what it does on the left, its key on the right. */
-.rail__action {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 5px 0;
-}
-
-/* Each action answers to the hover with a wash, like the rows above it. */
-.rail__action {
-  margin: 0 -8px;
-  padding-left: 8px;
-  padding-right: 8px;
-  border-radius: 5px;
-}
-
-/* An update's news, beside "settings": a dot in the accent. */
-.rail__news {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-left: 6px;
-  vertical-align: middle;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* The same news in the settings' About: a dot and the word. */
-.news-flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-}
-
-.news-flag::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-/* Closing is for the overlay: on a wide screen the rail never goes away. */
-.rail__close {
-  display: none;
-}
-
-/* ---------- top bar (narrow screens only) ---------- */
-
-.topbar {
-  display: none;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 var(--gutter);
-  min-height: 44px;
-  border-bottom: 1px solid var(--hair);
-  color: var(--muted);
-  font-size: var(--ui-size);
-}
-
-.topbar__action {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-}
-
-/* The rail's flags, carried by the button that opens it. */
-.topbar__flag {
-  width: 6px;
-  height: 6px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.topbar__logo {
-  display: flex;
-  color: var(--mark);
-}
-
-.topbar__logo svg {
-  width: 20px;
-  height: 20px;
-}
-
-/* ---------- editor ---------- */
-
-.column {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  /* What the find panel and the footer float against. */
-  position: relative;
-  /* The floating bars' heights, measured in `main.ts`; these are first-paint
-     guesses. */
-  --toolbar-h: 44px;
-  --footer-h: 45px;
-}
-
-/*
- * The host ByteMD mounts into. It has to be a sized flex child: ByteMD's own
- * root fills its parent and scrolls its panes internally, so the page itself
- * never scrolls and the footer stays put. `bytemd.css` dresses what goes in.
- */
-.editor {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-/* ---------- find panel ---------- */
-
-/*
- * Floats at the top right of the source, just under the toolbar, the way
- * editors put it. In split view it keeps to the source's half: it searches the
- * markdown, so it does not sit over the preview. It follows `.editor` in the
- * markup so the split rule can find it.
- */
-.find {
-  position: absolute;
-  z-index: 2;
-  top: 52px;
-  right: calc(16px + var(--safe-right));
-  width: 380px;
-  max-width: calc(100% - 32px);
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 6px;
-  background: var(--raised);
-  border: 1px solid var(--hair);
-  border-radius: 8px;
-  box-shadow: var(--float-shadow);
-  color: var(--muted);
-  font-size: var(--ui-size);
-}
-
-.editor[data-mode='split'] + .find {
-  right: calc(50% + 16px);
-  max-width: calc(50% - 32px);
-}
-
-.find[hidden] {
-  display: none;
-}
-
-.find__rows {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.find__row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.find__replace[hidden] {
-  display: none;
-}
-
-/* A field with a box, and the count inside it on the right. */
-.find__field {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  margin-right: 4px;
-  padding: 0 8px;
-  background: var(--code-bg);
-  border: 1px solid var(--hair);
-  border-radius: 5px;
-  cursor: text;
-}
-
-.find__field:focus-within {
-  border-color: var(--accent);
-}
-
-.find.is-missing .find__field:first-child {
-  border-color: var(--danger);
-}
-
-.find__input {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink);
-  background: transparent;
-  border: none;
-  padding: 0;
-  outline: none;
-  caret-color: var(--accent);
-}
-
-.find__input::placeholder {
-  color: var(--mark);
-}
-
-.find__count {
-  flex: none;
-  color: var(--mark);
-  font-variant-numeric: tabular-nums;
-}
-
-.find.is-missing .find__count {
-  color: var(--danger);
-}
-
-/* Square buttons with room to hit them: the toggle, match case, previous,
-   next, close. A pressed toggle is tinted like the view that is on. */
-.find__icon {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.find__icon[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--ink);
-}
-
-.find__toggle svg {
-  transition: transform 150ms ease;
-}
-
-.find__toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-
-.find__button {
-  flex: none;
-  height: 28px;
-}
-
-.find__button + .find__button {
-  margin-left: 4px;
-}
-
-/* ---------- settings ---------- */
-
-/* Laid over the column like search: one centred column at the reading
-   measure, its own scroll, sections parted by hairlines. */
-.settings {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  /* A veil, like the bars: the page shows through, softened. */
-  background: var(--bar);
-  -webkit-backdrop-filter: blur(var(--bar-blur));
-  backdrop-filter: blur(var(--bar-blur));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 40px calc(var(--gutter) + var(--safe-right)) calc(40px + var(--safe-bottom))
-    calc(var(--gutter) + var(--safe-left));
-  display: flex;
-  justify-content: center;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.settings[hidden] {
-  display: none;
-}
-
-.settings__col {
-  width: 100%;
-  max-width: 60ch;
-  display: flex;
-  flex-direction: column;
-}
-
-.settings__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.settings__title {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: 21px;
-  font-weight: 400;
-  color: var(--ink);
-}
-
-.settings__close {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mark);
-  font-size: var(--ui-size);
-}
-
-.settings__section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--hair);
-}
-
-.settings__section:last-child {
-  border-bottom: none;
-}
-
-.settings__section h2 {
-  margin: 0;
-  font-size: var(--ui-size);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--mark);
-}
-
-.settings__section p {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.settings__status {
-  color: var(--ink);
-}
-
-/* The version just updated to, while its news has not been looked at. */
-.settings__new {
-  margin-left: 8px;
-}
-
-.settings__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-}
-
-.settings__button {
-  height: 30px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-
-/* A backup that was read, waiting for a yes. */
-.settings__restore {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--hair);
-  border-left: 3px solid var(--accent);
-  border-radius: 6px;
-  background: var(--tint);
-}
-
-.settings__restore p {
-  color: var(--ink);
-}
-
-.settings__segments {
-  display: flex;
-  align-self: flex-start;
-  border: 1px solid var(--hair);
-  border-radius: 6px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.settings__segments button {
-  padding: 4px 12px;
-  border-radius: 4px;
-  color: var(--mark);
-  font-size: 13px;
-}
-
-/* One small choice per line: its name, and a word on it, on the left; the
-   choice on the right. On a narrow window the choice goes under the name. */
-.settings__pref {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-}
-
-.settings__pref-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.settings__pref-label {
-  color: var(--ink);
-}
-
-.settings__pref-hint {
-  color: var(--mark);
-  font-size: var(--ui-size);
-}
-
-.settings__pref .settings__segments {
-  align-self: center;
-}
-
-.settings__font-serif {
-  font-family: var(--serif);
-}
-
-.settings__segments button[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--ink);
-}
-
-.settings__link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--accent);
-  text-decoration: none;
-  font-size: 13px;
-}
-
-.settings__icon .fill {
-  transition: fill 0.15s;
-}
-
-.settings__link:hover .settings__icon .fill,
-.settings__link:focus-visible .settings__icon .fill {
-  fill: currentColor;
-}
-
-/* ---------- footer ---------- */
-
-.footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  background: var(--bar);
-  -webkit-backdrop-filter: blur(var(--bar-blur));
-  backdrop-filter: blur(var(--bar-blur));
-  border-top: 1px solid var(--hair);
-  padding: 9px calc(var(--gutter) + var(--safe-right)) calc(9px + var(--safe-bottom))
-    calc(var(--gutter) + var(--safe-left));
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-  color: var(--muted);
-  /* An editor's status bar: monospace, a step under the UI text. */
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.footer__status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  /* On a narrow window the status gives way to the actions — it is cut, never
-     drawn over them. */
-  overflow: hidden;
-}
-
-.footer__text {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.footer__text.is-failed {
-  color: var(--danger);
-}
-
-.footer__count {
-  display: flex;
-  align-items: center;
-  color: var(--mark);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* One field after another, each behind a hairline, as a status bar has them. */
-.footer__field {
-  padding: 0 10px;
-  border-left: 1px solid var(--hair);
-  line-height: 14px;
-}
-
-.footer__field:last-child {
-  padding-right: 0;
-}
-
-/* The view, the way a modal editor names its mode. */
-.footer__mode {
-  color: var(--accent);
-}
-
-.footer__position {
-  font-variant-numeric: tabular-nums;
-}
-
-.footer__count[hidden] {
-  display: none;
-}
-
-.footer__keys {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--mark);
-}
-
-/* Key caps, wherever a hint names a key: the footer, search, the empty draft.
-   The hints' own rule sets a larger size. */
+/* Key caps, wherever a hint names a key. */
 kbd {
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 1.5;
+  font-family: var(--sans);
+  font-size: 12px;
   color: var(--muted);
-  background: var(--code-bg);
-  border: 1px solid var(--hair);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  padding: 0 5px;
 }
 
 .key-hint {
@@ -982,110 +180,1289 @@ kbd {
   margin-left: 12px;
 }
 
-/* The seconds an undo has left, running down along the footer's top edge. */
-.footer__timer {
+.key-hint kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wash);
+}
+
+/* Out of sight, still read aloud. */
+.visually-hidden {
   position: absolute;
-  left: 0;
-  top: -1px;
+  width: 1px;
   height: 1px;
-  width: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- shared controls ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.button.is-primary {
   background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
 }
 
-.footer__timer.is-running {
-  animation: drain linear forwards;
+.button.is-armed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--bg);
 }
 
-@keyframes drain {
-  from {
-    width: 100%;
-  }
-  to {
-    width: 0;
-  }
+/* One choice out of a few: the view, and the settings' own. */
+.segments {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--wash);
 }
 
-.footer__actions {
+.segments button {
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.segments button[aria-pressed='true'] {
+  background: var(--segment);
+  color: var(--ink);
+  box-shadow: var(--sheet-shadow);
+}
+
+/* ---------- desk and sheet ---------- */
+
+.shell {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+  transition: grid-template-columns 200ms ease;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 8px 8px 8px 0;
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+}
+
+/* The list fades as it leaves by the side, and the sheet takes its place. What
+   is left of its column is the sheet's margin. */
+[data-rail-hidden] .shell {
+  grid-template-columns: 8px minmax(0, 1fr);
+}
+
+[data-rail-hidden] .shell .rail {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 200ms;
+}
+
+/* ---------- drafts ---------- */
+
+/* Only the list scrolls: the head and the foot stay, however many drafts. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  /* As wide as ever, by the sheet's edge, while its column closes. */
+  justify-self: end;
+  width: var(--rail);
+  min-height: 0;
+  padding: 10px 10px calc(10px + var(--safe-bottom));
+  background: var(--desk);
+  transition:
+    opacity 200ms ease,
+    visibility 0s;
+}
+
+.rail-veil {
+  display: none;
+}
+
+.rail__head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 24px;
-  flex: none;
+  height: 36px;
+  margin-bottom: 8px;
+  padding-left: 10px;
 }
 
-/* Both halves of the footer are one fixed height, so a key cap appearing in
-   the status — "esc", "↵" — never makes it jump. */
-.footer__status,
-.footer__actions {
-  height: 24px;
+.rail__brand {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+}
+
+.rail__brand svg {
+  width: 20px;
+  height: 20px;
+}
+
+.rail .rail__close {
+  display: none;
+}
+
+.rail__action {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+.rail__new {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.rail__count {
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+/* A soft shadow at either end while drafts still hide there: two shadows stay
+   with the box (`scroll`), and two covers ride with the content (`local`). */
+.rail__list {
+  flex: 1;
+  min-height: 0;
+  margin: 10px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  --cover: var(--desk);
+  background:
+    linear-gradient(to bottom, var(--cover) 30%, transparent) top / 100% 36px no-repeat
+      local,
+    linear-gradient(to top, var(--cover) 30%, transparent) bottom / 100% 36px no-repeat
+      local,
+    radial-gradient(farthest-side at 50% 0, var(--scroll-shadow), transparent) top / 100%
+      10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, var(--scroll-shadow), transparent) bottom /
+      100% 10px no-repeat scroll;
+}
+
+.rail__group {
+  margin-bottom: 16px;
+}
+
+.rail__label,
+.rail__empty {
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.rail__item {
+  position: relative;
+}
+
+.rail__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+/* The ring would be cut by the list, which clips. */
+.rail__row:focus-visible,
+.result:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The open draft is a piece of the sheet. */
+.rail__row.is-active {
+  background: var(--bg);
+  box-shadow: var(--sheet-shadow);
+}
+
+.rail__title {
+  min-width: 0;
+}
+
+.rail__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail__time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--small);
 }
 
 /*
- * The settings' buttons and the find panel's replace buttons are drawn as key
- * caps — the same object as the shortcut hints, a thicker lower edge, pressed
- * in when clicked. The footer's actions stay plain words.
+ * The pin and the pencil wait over the row's right end, see-through rather
+ * than hidden, so tabbing still reaches them. They fade the title's tail out
+ * under themselves instead of narrowing it.
  */
-.find__button,
-.settings__button {
+.rail__tools {
+  position: absolute;
+  inset: 2px 4px 2px auto;
+  display: flex;
+  padding-left: 20px;
+  border-radius: 6px;
+  --under: color-mix(in srgb, var(--ink) 8%, var(--desk));
+  background: linear-gradient(to right, transparent, var(--under) 18px);
+  opacity: 0;
+}
+
+.rail__item.is-active .rail__tools {
+  --under: var(--bg);
+}
+
+.rail__tools button {
+  width: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.rail__tools svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Not `:focus-within`: a row clicked with the mouse would keep them out. */
+.rail__item:has(:focus-visible) .rail__tools {
+  opacity: 1;
+}
+
+.rail__item:has(:focus-visible) .rail__time {
+  visibility: hidden;
+}
+
+.rail__input {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rail__input::placeholder {
+  color: var(--mark);
+}
+
+.rail__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+/* An update's news, beside "Settings", and on the list's button when the list
+   is away: a dot in the accent. */
+.rail__news,
+.is-flagged::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---------- bar ---------- */
+
+.bar,
+.dock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+/* Its height before its buttons are in it, so the text never moves. */
+.bar {
+  min-height: 48px;
+}
+
+.dock {
+  display: none;
+}
+
+.bar__title {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.bar__button {
+  position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--code-bg);
-  border: 1px solid var(--hair);
-  border-bottom-width: 2px;
-  border-radius: 5px;
+  justify-content: center;
+  gap: 7px;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
 }
 
-.find__button:active,
-.settings__button:active {
-  border-bottom-width: 1px;
-  transform: translateY(1px);
+.bar__button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-.settings__button.is-primary {
+.bar__button[aria-expanded='true'] {
+  background: var(--wash);
+}
+
+.bar__button.is-flagged::after {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+}
+
+.bar__format {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* The one action a draft is written for. */
+.bar__copy {
+  padding: 0 12px 0 10px;
+  background: var(--wash);
+  font-weight: 500;
+}
+
+.bar__copy.is-done {
   color: var(--accent);
-  border-color: var(--accent);
-  border-bottom-color: var(--accent);
 }
 
-/* Hairlines between kinds of thing: the save state and the counts on the
-   left; what acts on this draft and the theme, which is the app's, on the
-   right. Rules, not characters, so nothing reads as part of a sentence. */
-.footer__sep {
+.bar .segments {
+  margin: 0 4px;
+}
+
+/* ---------- menus ---------- */
+
+.menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 240px;
+  max-width: min(340px, 100vw - 16px);
+  padding: 6px;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.menu__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+.menu__item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The arrow keys move the focus, and the wash says where it is. */
+.menu__item:focus {
+  outline: none;
+  background: var(--wash);
+}
+
+.menu__rule {
+  margin: 6px 10px;
+  border: none;
+  border-top: 1px solid var(--hair);
+}
+
+.menu--contents .menu__item {
+  padding-left: calc(10px + var(--level, 0) * 14px);
+}
+
+.format--h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.format--h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.format--h3,
+.format--bold {
+  font-weight: 600;
+}
+
+.format--italic {
+  font-style: italic;
+}
+
+.format--strike {
+  text-decoration: line-through;
+}
+
+.format--code {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* ---------- panes ---------- */
+
+.panes {
+  flex: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.panes[data-mode='split'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.panes[data-mode='write'] .preview,
+.panes[data-mode='read'] .source {
+  display: none;
+}
+
+.source,
+.preview {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What the blocks' places are measured from (`preview.ts`). It takes the
+   keyboard, to scroll; alone on the sheet it needs no ring to say so. */
+.preview {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+
+.panes[data-mode='read'] .preview {
+  outline: none;
+}
+
+.panes[data-mode='split'] .preview {
+  border-left: 1px solid var(--hair);
+}
+
+.panes[data-mode='split'] {
+  --gutter: 32px;
+}
+
+/* ---------- source ---------- */
+
+.source .cm-editor {
+  height: 100%;
+  background: none;
+  color: var(--ink);
+  outline: none;
+}
+
+.source .cm-editor .cm-scroller {
+  font-family: var(--mono);
+  font-size: var(--editor-size);
+  line-height: var(--editor-line);
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.source .cm-editor .cm-content {
+  padding: 24px 0 120px;
+  caret-color: var(--accent);
+  -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * The margins are each line's own padding, not the content's: a click in the
+ * margin then lands on its line, and a selection is drawn as wide as the text.
+ */
+.source .cm-editor .cm-line,
+.source .cm-editor .cm-placeholder {
+  --pad: max(var(--gutter), (100% - var(--measure)) / 2);
+  --lead: var(--pad);
+  position: relative;
+  padding: 0 var(--pad) 0 var(--lead);
+}
+
+.source .cm-editor .cm-placeholder {
+  padding: 0;
+  color: var(--mark);
+}
+
+.source .cm-editor .cm-line.md-hang {
+  padding-left: calc(var(--lead) + var(--hang));
+  text-indent: calc(-1 * var(--hang));
+}
+
+.source .cm-editor .cm-cursor {
+  border-left: 2px solid var(--accent);
+  margin-left: -1px;
+}
+
+.source .cm-editor .cm-selectionBackground {
+  background: var(--selection) !important;
+}
+
+/* Their number, in the margin the text already has, or in a wider one where
+   that would cut it: a digit is 7.3px at most in the fonts above. */
+.source .cm-editor .cm-line[data-line] {
+  --lead: max(var(--pad), var(--digits) * 7.3px + 25px);
+}
+
+.source .cm-editor .cm-line[data-line]::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: calc(var(--lead) - 20px);
+  text-align: right;
+  text-indent: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: calc(var(--editor-size) * var(--editor-line));
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--mark);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.source .cm-editor .cm-line.is-current::before {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.source .md-h1 {
+  font-size: 22px;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.source .md-h2 {
+  font-size: 18px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+}
+
+.source .md-h3 {
+  font-size: 16px;
+}
+
+.source .md-heading,
+.source .md-strong {
+  font-weight: 600;
+}
+
+.source .md-em {
+  font-style: italic;
+}
+
+.source .md-strike {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.source .md-quote {
+  color: var(--muted);
+}
+
+.source .md-link {
+  color: var(--accent);
+}
+
+.source .md-url,
+.source .md-mark {
+  color: var(--mark);
+  font-weight: 400;
+}
+
+/* Code lies on a ground a little wider than its text. A box of its own, and not
+   the line's background: boxes are drawn on whole pixels, with no seam between
+   one line and the next. */
+.source .md-block::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(var(--pad) - 12px) 0 calc(var(--lead) - 12px);
+  background: var(--code-bg);
+  pointer-events: none;
+}
+
+.source .md-block.is-first::after {
+  top: -4px;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+.source .md-block.is-last::after {
+  bottom: -4px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.source .cm-line:not(.md-block) .md-code {
+  border-radius: 4px;
+  background: var(--code-bg);
+}
+
+.tok-keyword {
+  color: var(--accent);
+}
+
+.tok-string {
+  color: var(--code);
+}
+
+.tok-number {
+  color: var(--muted);
+}
+
+.tok-comment {
+  color: var(--mark);
+  font-style: italic;
+}
+
+.tok-name {
+  font-weight: 600;
+}
+
+.find-match {
+  border-radius: 2px;
+  background: var(--match);
+}
+
+.find-current {
+  outline: 2px solid var(--code);
+}
+
+/* ---------- find ---------- */
+
+.find {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  width: 400px;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+}
+
+/* It searches the source, so it keeps to the source's half. */
+.panes[data-mode='split'] .find {
+  right: calc(50% + 12px);
+  max-width: calc(50% - 24px);
+}
+
+.find__rows {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.find__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 2px;
+}
+
+.find__field {
+  flex: 1 1 110px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--wash);
+  cursor: text;
+}
+
+.find__field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.find__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  caret-color: var(--accent);
+}
+
+.find__input::placeholder,
+.search__input::placeholder {
+  color: var(--mark);
+}
+
+.find__count {
   flex: none;
-  width: 1px;
-  height: 14px;
-  background: var(--hair);
+  color: var(--muted);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Delete is the one action that loses something, so it warns in red — on
-   hover, and while it waits for the confirming second press. The "undo" that
-   follows it sits beside the status, in the accent. */
-.footer__action.is-armed {
+.find.is-missing .find__count {
   color: var(--danger);
 }
 
-/* A button that just did its job says so, in the accent, for a moment — the
-   pointer is still on it, so this outranks the hover colour. */
-.footer__action.is-done,
-.footer__action.is-done:hover {
-  color: var(--accent);
-}
-
-/* The theme switch is a drawing, not a word: a square to hit, on the line of
-   the words beside it. */
-.footer__theme {
+.find__icon {
+  flex: none;
   display: grid;
   place-items: center;
-  /* Narrow windows make every footer action a flex row; still centred. */
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: 0 -4px;
-  border-radius: 5px;
+  width: 30px;
+  height: 32px;
+  border-radius: 7px;
+  color: var(--muted);
 }
+
+.find__icon[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.find__toggle svg {
+  transition: transform 150ms ease;
+}
+
+.find__toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.find__button + .find__button {
+  margin-left: 4px;
+}
+
+/* ---------- status, notices, hints ---------- */
+
+/* A line of its own under the panes, so it never lies over the text. */
+.status {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  padding: 0 20px 2px;
+  color: var(--mark);
+  font-size: var(--small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.status.is-failed .status__save {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* In the middle of the sheet, and of the window once a panel covers it. */
+.notice {
+  position: fixed;
+  z-index: 7;
+  inset: auto 16px 48px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 40px;
+  margin: 0 auto;
+  padding: 4px 6px 4px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: var(--float-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease,
+    visibility 0s 160ms;
+}
+
+.notice.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+:root:not([data-rail-hidden]) .shell:not([data-focus], [inert]) ~ .notice {
+  left: calc(var(--rail) + 16px);
+}
+
+.notice__text {
+  padding-right: 10px;
+}
+
+.notice__action {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+  font-weight: 600;
+}
+
+/* An empty draft: the placeholder stays where the writing will start, and the
+   keys worth knowing sit in the middle. A click still lands in the editor. */
+.hints {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--mark);
+  pointer-events: none;
+}
+
+.panes[data-mode='split'] .hints {
+  left: 25%;
+}
+
+.hints__keys {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 10px 18px;
+}
+
+.hints kbd {
+  font-size: inherit;
+  text-align: right;
+}
+
+/* ---------- panels: search, settings, recently deleted ---------- */
+
+.panel {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: min(10vh, 96px) 16px 16px;
+  background: var(--scrim);
+}
+
+.panel__card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: 100%;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+  overflow: hidden;
+}
+
+.panel__head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 18px 14px 24px;
+}
+
+.panel__head h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.panel__close {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.panel__body {
+  min-height: 0;
+  padding: 0 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panel__body p {
+  margin: 0;
+  max-width: 68ch;
+  line-height: 1.55;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.search__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px 8px;
+}
+
+.search__icon {
+  display: flex;
+  color: var(--muted);
+}
+
+.search__input {
+  width: 100%;
+  min-height: 32px;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  caret-color: var(--accent);
+}
+
+.search__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px 8px 20px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.search__count {
+  margin-right: auto;
+}
+
+.search__results {
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.search__empty {
+  padding: 16px 12px;
+  color: var(--muted);
+}
+
+.result {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+
+.result.is-active {
+  background: var(--wash);
+}
+
+.result__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.result__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.result__time {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.result__snippet,
+.trash__snippet {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+.result mark {
+  border-radius: 2px;
+  background: var(--match);
+  color: var(--ink);
+}
+
+.settings__section {
+  display: grid;
+  gap: 14px;
+  padding: 6px 0 28px;
+}
+
+.settings__section:last-child {
+  padding-bottom: 0;
+}
+
+.settings__section h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.panel__body .settings__status,
+.panel__body .settings__restore p {
+  color: var(--ink);
+}
+
+.settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings__restore {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: var(--wash);
+}
+
+.settings__pref {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.settings__pref-text {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+
+.settings__pref-hint {
+  color: var(--muted);
+  font-size: var(--small);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.settings__font-serif {
+  font-family: var(--serif);
+}
+
+.settings__keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 0 32px;
+  margin: 0;
+}
+
+.settings__keys div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 5px 0;
+}
+
+.settings__keys dd {
+  flex: none;
+  margin: 0;
+}
+
+.settings__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 12px;
+  min-height: 28px;
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.news-flag {
+  margin-left: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.trash__list {
+  margin: 14px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.trash__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+}
+
+.trash__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.trash__title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* ---------- what's new, once after a major update ---------- */
+
+/* Above the status line, and never so tall that it covers the bar. */
+.news {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 40px;
+  width: min(400px, 100% - 32px);
+  max-height: calc(100% - 96px);
+  padding: 22px;
+  border: 1px solid var(--hair);
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: var(--float-shadow);
+  overflow-y: auto;
+  line-height: 1.5;
+  animation: arrive 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.news__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.news__logo svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.news h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.news p,
+.news dd {
+  margin: 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.news dl {
+  margin: 18px 0 20px;
+}
+
+.news dt {
+  font-weight: 600;
+}
+
+.news dd + dt {
+  margin-top: 10px;
+}
+
+.news__foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.news__foot a {
+  text-underline-offset: 3px;
+}
+
+/* ---------- theme icon ---------- */
 
 .theme-icon {
   overflow: visible;
@@ -1106,77 +1483,65 @@ kbd {
 }
 
 /* The moon: a larger core with the bite in it, the rays turned and folded. */
-.footer__theme.is-moon .theme-icon {
+.is-moon .theme-icon {
   transform: rotate(-20deg);
 }
 
-.footer__theme.is-moon .theme-icon__core {
+.is-moon .theme-icon__core {
   r: 8px;
 }
 
-.footer__theme.is-moon .theme-icon__bite {
+.is-moon .theme-icon__bite {
   cx: 17px;
   cy: 7.5px;
 }
 
-.footer__theme.is-moon .theme-icon__rays {
+.is-moon .theme-icon__rays {
   opacity: 0;
   transform: rotate(-90deg) scale(0.4);
 }
 
-.footer__theme.is-ready .theme-icon,
-.footer__theme.is-ready .theme-icon__core,
-.footer__theme.is-ready .theme-icon__bite,
-.footer__theme.is-ready .theme-icon__rays {
-  transition:
-    transform 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
-    r 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
-    cx 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
-    cy 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
-    opacity 250ms ease;
+.is-ready .theme-icon,
+.is-ready .theme-icon > * {
+  transition: 450ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition-property: transform, r, cx, cy, opacity;
 }
 
-/* A theme changed by hand fades from one to the other (`main.ts`): the
-   browser's own crossfade of the whole page, at the icon's pace. */
+/* A theme changed by hand fades from one to the other (`main.ts`). Short:
+   Chrome drops the clicks made while it runs. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 450ms;
+  animation-duration: 200ms;
 }
 
-.footer__action[data-action='undo'] {
-  color: var(--accent);
-  text-decoration: none;
-}
+/* ---------- a file over the page ---------- */
 
-/* A file dragged over the page: a sheet over everything says what it will
-   become. It never takes the pointer, so the drop reaches the window. */
+/* It never takes the pointer, so the drop reaches the window. */
 .drop-hint {
   position: fixed;
   inset: 12px;
-  z-index: 5;
+  z-index: 6;
   display: grid;
   place-items: center;
   text-align: center;
-  border: 1.5px dashed var(--accent);
-  border-radius: 10px;
-  background: var(--scrim);
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
   color: var(--muted);
-  font-size: var(--ui-size);
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms ease;
 }
 
-.drop-hint span {
+.drop-hint :is(strong, span) {
   display: block;
 }
 
 .drop-hint strong {
-  display: block;
   margin-bottom: 4px;
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .shell[data-dropping] .drop-hint {
@@ -1185,59 +1550,73 @@ kbd {
 
 /* ---------- focus ---------- */
 
-/* The text alone: the rail and the top bar step away, the toolbar and the
-   footer wait past the window's edges (the toolbar's rule is in
-   `bytemd.css`), and the way out waits in a corner. */
-.shell[data-focus] .rail,
-.shell[data-focus] .topbar {
+/* The text alone, on the whole window. The bar waits past the top edge and
+   comes back over the text when the pointer goes there. */
+.shell[data-focus] {
+  grid-template-columns: minmax(0, 1fr);
+  --measure: var(--focus-width, 660px);
+}
+
+.shell[data-focus] :is(.rail, .rail-veil, .dock, .status) {
   display: none;
 }
 
-.shell[data-focus] .footer {
-  transform: translateY(100%);
-  opacity: 0;
+.shell[data-focus] .sheet {
+  margin: 0;
+  border-radius: 0;
+}
+
+.shell[data-focus] .bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  background: var(--bg);
+  box-shadow: var(--sheet-shadow);
+  transform: translateY(-110%);
   visibility: hidden;
-  pointer-events: none;
   transition:
     transform 200ms ease,
-    opacity 200ms ease,
     visibility 0s 200ms;
 }
 
-.shell[data-focus][data-peek='bottom'] .footer {
+.shell[data-focus][data-peek] .bar {
   transform: none;
-  opacity: 1;
   visibility: visible;
-  pointer-events: auto;
-  transition:
-    transform 200ms ease,
-    opacity 200ms ease;
+  transition-delay: 0s;
 }
 
-/* The footer coming back takes the corner the way out was in. */
-.shell[data-peek='bottom'] .focus-exit {
-  opacity: 0;
-  pointer-events: none;
+.shell[data-focus] .source .cm-content {
+  padding-top: max(48px, 14vh);
+}
+
+.focus-exit {
+  display: none;
+  position: absolute;
+  right: 16px;
+  bottom: calc(14px + var(--safe-bottom));
+  z-index: 2;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--mark);
+}
+
+.shell[data-focus] .focus-exit {
+  display: inline-flex;
+  align-items: center;
 }
 
 /*
- * The column's two edges, while focus holds the text in one: dragging either
- * sets its width, both edges at once, so the text stays in the middle. They
- * stand a little way off the text, out of its way, and show only while the
- * pointer comes close to one (`is-near`, from `main.ts`) — not over the
- * whole text, where they would only be noise. A double click goes back to
- * the measure.
- *
- * They are placed from the same width the text is held at, worked out in the
- * text's own face so that `ch` counts alike: the editor's monospace when
- * writing, the preview's face when reading.
+ * The column's two edges: dragging either sets its width, both at once, so the
+ * text stays in the middle. They stand a little way off the text and show only
+ * while the pointer comes close (`is-near`, from `main.ts`).
  */
 .focus-measure {
   --handle-gap: 28px;
+  --half: min(var(--measure) / 2, 50% - var(--gutter));
   display: none;
   position: absolute;
-  /* Only as tall as the line drawn in it: above and below, the pointer is
-     over the text, and the text keeps its own cursor. */
   top: 35%;
   bottom: 35%;
   z-index: 2;
@@ -1250,611 +1629,327 @@ kbd {
 .focus-measure::after {
   content: '';
   position: absolute;
-  left: 7px;
-  top: 0;
-  bottom: 0;
-  width: 2px;
+  inset: 0 7px;
   border-radius: 2px;
-  background: var(--hair);
-  opacity: 0;
-  transition:
-    opacity 150ms ease,
-    background-color 150ms ease;
-}
-
-.focus-measure.is-near::after,
-.focus-measure:hover::after,
-.focus-measure.is-dragging::after {
-  opacity: 1;
   background: var(--accent);
-}
-
-.shell[data-focus] .editor[data-mode='write'] ~ .focus-measure {
-  --text: min(var(--focus-width, var(--measure)), 100% - 2 * var(--gutter));
-  display: block;
-  font-family: var(--mono);
-  font-size: var(--editor-size);
-}
-
-.shell[data-focus] .editor[data-mode='read'] ~ .focus-measure {
-  --text: min(
-    var(--focus-width, calc(var(--measure) + 8ch - 2 * var(--gutter))),
-    100% - 2 * var(--gutter)
-  );
-  display: block;
-  font-family: var(--sans);
-  font-size: var(--preview-size);
-}
-
-:root[data-reading='serif']
-  .shell[data-focus]
-  .editor[data-mode='read']
-  ~ .focus-measure {
-  font-family: var(--serif);
-  font-size: var(--serif-size);
-}
-
-.focus-measure--start {
-  left: calc(50% - var(--text) / 2 - var(--handle-gap));
-}
-
-.focus-measure--end {
-  left: calc(50% + var(--text) / 2 + var(--handle-gap));
-}
-
-/* A phone, or no pointer to drag with: the text takes the width there is. */
-@media (max-width: 720px), (hover: none) {
-  .focus-measure {
-    display: none !important;
-  }
-}
-
-.focus-exit {
-  display: none;
-  position: absolute;
-  right: calc(20px + var(--safe-right));
-  bottom: calc(16px + var(--safe-bottom));
-  z-index: 2;
-  align-items: center;
-  gap: 6px;
-  color: var(--mark);
-  font-size: var(--ui-size);
-  opacity: 0.6;
+  opacity: 0;
   transition: opacity 150ms ease;
 }
 
-.shell[data-focus] .focus-exit {
-  display: inline-flex;
-}
-
-.focus-exit:hover,
-.focus-exit:focus-visible {
+.focus-measure:is(.is-near, .is-dragging, :hover)::after {
   opacity: 1;
-  color: var(--ink);
 }
 
-/* ---------- empty draft ---------- */
-
-/* An empty draft: the placeholder stays at the top, where the writing will
-   start, and the keys worth knowing first sit in the middle of the source
-   pane — the left half in split view. It takes no pointer, so a click still
-   lands in the editor beneath it. */
-.hints {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: grid;
-  color: var(--mark);
-  /* A step above the UI text: alone in an empty pane, it can be read. */
-  font-size: 14px;
-  pointer-events: none;
-}
-
-.hints[hidden] {
-  display: none;
-}
-
-.editor[data-mode='split'] ~ .hints {
-  left: 25%;
-}
-
-.hints__keys {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  justify-content: start;
-  gap: 10px 16px;
-  align-items: center;
-}
-
-.hints kbd {
-  justify-self: start;
-  font-size: 13px;
-  padding: 1px 7px;
-}
-
-/* ---------- search ---------- */
-
-.search {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: var(--bar);
-  -webkit-backdrop-filter: blur(var(--bar-blur));
-  backdrop-filter: blur(var(--bar-blur));
-  padding: 40px calc(var(--gutter) + var(--safe-right)) 0
-    calc(var(--gutter) + var(--safe-left));
-  display: flex;
-  /*
-   * Centred across, anchored to the top. Centring the column vertically too
-   * would move the input under the writer's hands on every keystroke, since
-   * the list below it grows and shrinks as the query narrows.
-   */
-  justify-content: center;
-  min-height: 0;
-}
-
-.search__col {
-  max-width: var(--measure);
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.search__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--hair);
-}
-
-.search__slash,
-.search__input {
-  font-family: var(--mono);
-  font-size: 21px;
-}
-
-.search__slash {
-  color: var(--mark);
-}
-
-.search__input {
-  width: 100%;
-  color: var(--ink);
-  background: transparent;
-  border: none;
-  outline: none;
-  caret-color: var(--accent);
-  border-radius: 0;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-/* The field has no box of its own: its rule is what lights up, as the find
-   field's border does. */
-.search__row:focus-within {
-  border-bottom-color: var(--accent);
-}
-
-.search__input::placeholder {
-  color: var(--mark);
-}
-
-.search__meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  /* The same step as between the key hints, so the close reads as one more. */
-  gap: 12px;
-  padding-top: 8px;
-  color: var(--mark);
-  font-size: var(--ui-size);
-}
-
-.search__count {
-  margin-right: auto;
-}
-
-/* Closing is a button, as in settings: `esc close`, and a click does it too. */
-.search__close {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mark);
-}
-
-/* Out of sight, still read aloud. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.search__results {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: calc(40px + var(--safe-bottom));
-}
-
-.search__empty {
-  color: var(--mark);
-  font-size: var(--ui-size);
-  padding: 10px 0 10px 20px;
-}
-
-/* The row the arrows are on looks like the open draft in the rail: an accent
-   edge and a wash, the text on the same line either way. */
-.result {
+.shell[data-focus] .panes:not([data-mode='split']) ~ .focus-measure {
   display: block;
-  width: 100%;
-  padding: 10px 16px 10px 17px;
-  border-left: 3px solid transparent;
 }
 
-.result.is-active {
-  border-left-color: var(--accent);
-  background: var(--tint);
+.focus-measure--start {
+  left: calc(50% - var(--half) - var(--handle-gap));
 }
 
-.result__head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--muted);
-  font-size: var(--ui-size);
+.focus-measure--end {
+  left: calc(50% + var(--half) + var(--handle-gap));
 }
 
-.result.is-active .result__head {
-  color: var(--ink);
-}
+/* ---------- hover and motion ---------- */
 
-/* The query, where it matched: the same wash as find in the source. */
-.result mark {
-  background: var(--match);
-  color: var(--ink);
-  border-radius: 2px;
-}
-
-.result__time {
-  color: var(--mark);
-  flex: none;
-}
-
-.result__snippet {
-  display: block;
-  font-family: var(--mono);
-  font-size: 13.5px;
-  color: var(--muted);
-  margin-top: 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- hover: only where a pointer can hover ---------- */
-
-/* State changes fade in quickly instead of snapping, so a "copied" or a red
-   "not saved" is seen arriving. Nothing moves; colours only. */
 button,
-a,
-.rail__row,
-.rail__title {
+a {
   transition:
-    color 150ms ease,
-    background-color 150ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+    color 120ms ease,
+    background-color 120ms ease;
 }
 
 @media (hover: hover) {
-  .topbar__action:hover {
-    color: var(--muted);
-  }
-
-  .rail__action:hover {
-    color: var(--ink);
+  .rail__action:hover,
+  .rail__row:not(.is-active):hover,
+  .rail__tools button:hover,
+  .bar__button:not(:disabled):hover,
+  .menu__item:hover,
+  .find__icon:hover,
+  .panel__close:hover,
+  .focus-exit:hover,
+  .button:not(.is-primary, .is-armed):hover {
     background: var(--wash);
   }
 
-  .rail__new:hover {
-    background: var(--wash);
+  .bar__copy:hover {
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
   }
 
-  .rail__row:hover .rail__title {
+  .button.is-primary:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  }
+
+  .segments button:hover,
+  .rail__tools button:hover,
+  .find__icon:hover,
+  .focus-exit:hover {
     color: var(--ink);
   }
 
-  .rail__item:hover .rail__rename {
+  .button.is-danger:not(.is-armed):hover,
+  .menu__item[data-action='delete']:hover {
+    color: var(--danger);
+  }
+
+  .rail__item:hover .rail__tools {
     opacity: 1;
   }
 
   .rail__item:hover .rail__time {
     visibility: hidden;
   }
-
-  .rail__rename:hover {
-    color: var(--ink);
-  }
-
-  .footer__action:hover,
-  .find__icon:hover,
-  .settings__close:hover,
-  .search__close:hover,
-  .settings__segments button:hover {
-    color: var(--ink);
-  }
-
-  .find__icon:hover {
-    background: var(--code-bg);
-  }
-
-  .find__icon[aria-pressed='true']:hover {
-    background: var(--tint);
-  }
-
-  .find__button:hover,
-  .settings__button:hover {
-    color: var(--ink);
-    border-color: var(--mark);
-  }
-
-  .settings__button.is-primary:hover {
-    color: var(--accent);
-    border-color: var(--accent);
-    background: var(--tint);
-  }
-
-  .settings__link:hover {
-    text-decoration: underline;
-  }
-
-  .footer__action[data-action='delete']:hover {
-    color: var(--danger);
-  }
 }
 
-/* ---------- narrow screens ---------- */
-
-/*
- * Three widths. Up to 1100px — a laptop window, or a wide monitor in Chrome's
- * split view — the rail narrows and the margins tighten so the toolbar still
- * fits on one line. Up to 880px the rail becomes a sheet over the column,
- * opened from a top bar, and the column takes the whole window. Up to 720px —
- * a phone, or a very thin split — the touch sizes come in.
- */
-@media (max-width: 1100px) {
-  :root {
-    --gutter: 40px;
-  }
-
-  .rail {
-    width: 200px;
-  }
-
-  .rail__head,
-  .rail__create,
-  .rail__label,
-  .rail__empty {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-
-  .rail__row {
-    padding: 7px 20px 7px 17px;
-  }
-
-  .rail__rename {
-    right: 13px;
-  }
-
-  .rail__input {
-    padding: 6px 19px 6px 16px;
-  }
-
-  .rail__foot {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-}
-
-@media (max-width: 880px) {
-  :root {
-    --gutter: 24px;
-  }
-
-  .topbar {
-    display: flex;
-    padding-left: calc(var(--gutter) + var(--safe-left));
-    padding-right: calc(var(--gutter) + var(--safe-right));
-  }
-
-  .topbar__action {
-    color: var(--ink);
-  }
-
-  /* The rail becomes a sheet over the column, opened from the top bar — and
-     over the floating toolbar and footer too, which sit at 2. */
-  .rail {
-    display: none;
-    position: absolute;
-    inset: 0;
-    z-index: 4;
-    width: 100%;
-    border-right: none;
-    background: var(--surface);
-    padding: 0 var(--safe-right) 0 var(--safe-left);
-  }
-
-  .rail__head {
-    padding-left: var(--gutter);
-  }
-
-  .rail__create {
-    padding-left: var(--gutter);
-    padding-right: var(--gutter);
-  }
-
-  .rail__new {
-    min-height: 44px;
-  }
-
-  .rail.is-open {
-    display: flex;
-  }
-
-  .rail__label,
-  .rail__empty {
-    padding-left: var(--gutter);
-    padding-right: var(--gutter);
-  }
-
-  .rail__row {
-    padding: 12px var(--gutter);
-    min-height: 44px;
-    align-items: center;
-  }
-
-  .rail__row {
-    padding-left: calc(var(--gutter) - 3px);
-  }
-
-  .rail__rename {
-    right: calc(var(--gutter) - 7px);
-    width: 44px;
-    justify-content: flex-end;
-    padding-right: 7px;
-  }
-
-  .rail__input {
-    min-height: 44px;
-    padding: 11px calc(var(--gutter) - 1px) 11px calc(var(--gutter) - 4px);
-  }
-
-  .rail__foot {
-    padding-left: var(--gutter);
-    padding-right: var(--gutter);
-  }
-
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
   .rail__action,
-  .rail__close {
-    display: flex;
-    align-items: center;
+  .rail__row,
+  .rail__input,
+  .menu__item,
+  .button,
+  .notice__action,
+  .panel__close,
+  .focus-exit {
     min-height: 44px;
   }
 
-  .footer {
-    padding-top: 8px;
+  .rail__tools button {
+    width: 40px;
+  }
+
+  .bar__button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .segments button {
+    min-height: 40px;
+  }
+
+  .bar .segments button {
+    min-height: 34px;
+  }
+
+  .bar,
+  .dock {
+    padding: 4px 8px;
+  }
+
+  .bar {
+    min-height: 52px;
+  }
+
+  .find__icon {
+    width: 36px;
+    height: 40px;
+  }
+
+  .find__field {
+    height: 40px;
+  }
+}
+
+/* Without a pointer to hover, the open draft's own stay out. */
+@media (hover: none) {
+  .rail__item.is-active .rail__tools {
+    opacity: 1;
+  }
+
+  .rail__item.is-active .rail__time {
+    visibility: hidden;
+  }
+
+  .focus-measure {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/* Windows' contrast themes put one ground of their own under everything. What
+   a ground said here is said by the theme's highlight, or by a border. */
+@media (forced-colors: active) {
+  .rail__row.is-active,
+  .segments button[aria-pressed='true'],
+  .find__icon[aria-pressed='true'],
+  .menu__item:focus,
+  .result.is-active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :is(.rail__row.is-active, .menu__item:focus, .result.is-active) * {
+    color: HighlightText;
+  }
+
+  .source .cm-editor .cm-selectionBackground {
+    background: Highlight !important;
+    opacity: 0.5;
+  }
+
+  .find-match,
+  .result mark {
+    background: Mark;
+    color: MarkText;
+  }
+
+  .sheet,
+  .panel__card,
+  .notice {
+    border: 1px solid;
+  }
+}
+
+/* ---------- narrow: the side panel, a split window ---------- */
+
+@media (max-width: 900px) {
+  :root {
+    --gutter: 32px;
+    --rail: 208px;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --gutter: 20px;
+    --rail: 0px;
+  }
+
+  .shell,
+  [data-rail-hidden] .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sheet {
+    margin: 0;
+    border-radius: 0;
+  }
+
+  /* The list slides over the sheet, whatever it is on a wide window. */
+  .rail,
+  [data-rail-hidden] .shell .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    display: flex;
+    width: min(320px, 86vw);
+    box-shadow: var(--float-shadow);
+    opacity: 1;
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition:
+      transform 200ms ease,
+      visibility 0s 200ms;
+  }
+
+  .shell .rail.is-open {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .rail-veil {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    background: var(--scrim);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 200ms ease,
+      visibility 0s 200ms;
+  }
+
+  .rail.is-open + .rail-veil {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .rail .rail__close {
+    display: inline-flex;
+  }
+
+  .bar > :is(.bar__format, .bar__copy),
+  .bar [data-view='split'] {
+    display: none;
+  }
+
+  .dock {
+    display: flex;
+    justify-content: space-between;
+    min-height: calc(49px + var(--safe-bottom));
     padding-bottom: calc(8px + var(--safe-bottom));
-    gap: 12px;
+    border-top: 1px solid var(--hair);
   }
 
-  .footer__actions {
-    gap: 16px;
+  .source .cm-editor .cm-content {
+    padding-top: 12px;
   }
 
-  .search {
-    padding-top: 20px;
+  .notice {
+    bottom: calc(92px + var(--safe-bottom));
   }
 
-  /* The top bar sits above the toolbar now, so the panel sits lower. */
-  .find {
-    top: 96px;
+  /* The first is split view, which needs two columns. */
+  .hints__keys > :nth-child(-n + 2) {
+    display: none;
   }
 
-  .search__slash,
-  .search__input {
-    font-size: 18px;
+  .news {
+    right: 8px;
+    bottom: calc(87px + var(--safe-bottom));
+    width: calc(100% - 16px);
+    max-height: calc(100% - 143px - var(--safe-bottom));
+    padding: 18px;
+  }
+
+  .panel {
+    padding: 0;
+  }
+
+  .panel__card {
+    height: 100%;
+    max-width: none;
+    border-radius: 0;
+  }
+
+  .panel__head {
+    padding: 8px 10px 8px 20px;
+  }
+
+  .panel__body {
+    padding: 0 20px calc(20px + var(--safe-bottom));
+  }
+
+  .search__row {
+    padding: 10px 20px 4px;
   }
 
   .search__help {
     display: none;
   }
 
-  .search__close {
-    color: var(--ink);
-    min-height: 32px;
+  .trash__row {
+    flex-wrap: wrap;
   }
 
-  .result {
-    padding-top: 12px;
-    padding-bottom: 12px;
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 720px) {
-  :root {
-    /* 16px is the size below which a phone zooms into a focused field. */
-    --editor-size: 16px;
-    --gutter: 16px;
-  }
-
-  /* The toolbar above the text wraps here, so the hints would land on it. */
-  .hints {
-    display: none;
-  }
-
-  /* A finger needs more than 24px. */
-  .footer__status,
-  .footer__actions {
-    height: 32px;
-  }
-
-  .footer__action {
-    min-height: 32px;
-    display: flex;
-    align-items: center;
-  }
-
-  /* The toolbar wraps here, so its height is not known: the panel takes the
-     top of the column instead, over the bars, and the whole width. */
-  .find,
-  .editor[data-mode='split'] + .find {
-    top: 8px;
-    left: calc(var(--gutter) + var(--safe-left));
-    right: calc(var(--gutter) + var(--safe-right));
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* A thin split view or a phone: the counts give way before the actions do,
-   tokens first. */
-@media (max-width: 560px) {
-  .footer__tokens,
-  .footer__position {
-    display: none;
-  }
-}
-
-@media (max-width: 420px) {
-  .footer__count {
-    display: none;
-  }
-}
-
-/* Too narrow for the key caps beside a question: the words stay, and the
-   keys still work. */
-@media (max-width: 720px) {
-  .footer__keys {
-    display: none;
+  .trash__text {
+    flex-basis: 100%;
   }
 }

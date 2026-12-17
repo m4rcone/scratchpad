@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasNewerName, hasNewerText, mergeDraft, renamedLater } from './merge.ts';
+import { hasNewerMarks, hasNewerText, marksLater, mergeDraft } from './merge.ts';
 import type { Draft } from './types.ts';
 
 const draft = (over: Partial<Draft>): Draft => ({
@@ -57,11 +57,11 @@ test('neither copy is changed', () => {
   assert.equal(incoming.text, 'b');
 });
 
-test('renamedLater compares the rename clocks, a missing one as never', () => {
-  assert.ok(renamedLater(draft({ nameAt: 2 }), draft({ nameAt: 1 })));
-  assert.ok(renamedLater(draft({ nameAt: 1 }), draft({})));
-  assert.ok(!renamedLater(draft({}), draft({})));
-  assert.ok(!renamedLater(draft({ nameAt: 1 }), draft({ nameAt: 1 })));
+test('marksLater compares the rename clocks, a missing one as never', () => {
+  assert.ok(marksLater(draft({ nameAt: 2 }), draft({ nameAt: 1 })));
+  assert.ok(marksLater(draft({ nameAt: 1 }), draft({})));
+  assert.ok(!marksLater(draft({}), draft({})));
+  assert.ok(!marksLater(draft({ nameAt: 1 }), draft({ nameAt: 1 })));
 });
 
 test('newer text is later and different; a later copy of the same text is not', () => {
@@ -73,8 +73,27 @@ test('newer text is later and different; a later copy of the same text is not', 
 
 test('a newer name is later and different, a clearing included', () => {
   const here = draft({ name: 'x', nameAt: 1 });
-  assert.ok(hasNewerName(here, draft({ name: 'y', nameAt: 2 })));
-  assert.ok(hasNewerName(here, draft({ nameAt: 2 })), 'cleared later');
-  assert.ok(!hasNewerName(here, draft({ name: 'x', nameAt: 2 })), 'the same name');
-  assert.ok(!hasNewerName(here, draft({ name: 'y', nameAt: 1 })), 'not later');
+  assert.ok(hasNewerMarks(here, draft({ name: 'y', nameAt: 2 })));
+  assert.ok(hasNewerMarks(here, draft({ nameAt: 2 })), 'cleared later');
+  assert.ok(!hasNewerMarks(here, draft({ name: 'x', nameAt: 2 })), 'the same name');
+  assert.ok(!hasNewerMarks(here, draft({ name: 'y', nameAt: 1 })), 'not later');
+});
+
+test('a pin, a delete and a name each come from whoever changed them last', () => {
+  const here = draft({ name: 'Plan', nameAt: 9, pinned: true, pinAt: 2, trashAt: 8 });
+  const there = draft({ name: 'Old', nameAt: 1, pinAt: 5, trashed: true, trashAt: 4 });
+
+  const merged = mergeDraft(here, there, true);
+  assert.equal(merged.name, 'Plan');
+  assert.ok(!merged.pinned, 'unpinned later, there');
+  assert.equal(merged.pinAt, 5);
+  assert.ok(!merged.trashed, 'brought back later, here');
+  assert.equal(merged.trashAt, 8);
+});
+
+test('a later pin or delete is news even when the text is the same', () => {
+  const here = draft({});
+  assert.ok(hasNewerMarks(here, draft({ pinned: true, pinAt: 1 })));
+  assert.ok(hasNewerMarks(here, draft({ trashed: true, trashAt: 1 })));
+  assert.ok(marksLater(draft({ trashAt: 2 }), draft({ trashed: true, trashAt: 1 })));
 });

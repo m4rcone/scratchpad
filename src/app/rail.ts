@@ -1,29 +1,26 @@
 /**
- * The side rail: drafts grouped by day, newest first. On a narrow screen the
- * same markup is an overlay, opened from the top bar and closed from its foot.
- * The open draft is tinted; whether it is saved is the footer's to say.
- * "New draft", the one action the rail is for, sits at the top under the logo
- * and the name; the foot holds search and the way into settings.
- * The HTML is rebuilt only when it would differ: a keystroke that does not
- * change a title leaves the DOM alone.
+ * The drafts list: the pinned ones, then the rest by day, newest first. On a
+ * narrow window the same markup opens over the text. The HTML is rebuilt only
+ * when it would differ: a keystroke that does not change a title leaves the
+ * DOM alone.
  *
- * Each row's time gives way to a pencil under the pointer or the keyboard
- * (`pad.css`); the pencil, or a double click on the row, turns its title into
- * a field for a name. While the field is open the rail is not rebuilt, so
- * nothing — a tab syncing, the clock turning "now" into "14:32" — takes away
- * what is being typed. The logo sits at its head, in the
- * rail's own dimmed ink, so it follows the theme without a second file.
+ * Each row's time gives way to a pin and a pencil under the pointer or the
+ * keyboard (`pad.css`). The pencil, or a double click on the row, turns its
+ * title into a field for a name. While the field is open the list is not
+ * rebuilt, so nothing — a tab syncing, the clock turning "now" into "14:32" —
+ * takes away what is being typed.
  */
 import type { State } from './store.ts';
 import logo from './logo.svg?raw';
-import { escapeHtml } from './html.ts';
+import { escapeHtml, rebuild } from './html.ts';
+import { icons } from './icons.ts';
 import { draftTitle, groupByDay, NAME_LENGTH, timeLabel, titleOf } from './model.ts';
 import { strings } from './strings.ts';
-
-/** A pencil on the rail's 16px grid, stroked in the text's ink. */
-const PENCIL = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L5.5 13.5H2.5v-3z"/><path d="M9 4l3 3"/></svg>`;
+import { THEME_ICON } from './theme-icon.ts';
+import { effectiveTheme } from './theme.ts';
 
 const LABELS: Record<string, string> = {
+  pinned: strings.pinned,
   today: strings.today,
   yesterday: strings.yesterday,
   earlier: strings.earlier,
@@ -42,6 +39,12 @@ export function createRail(root: HTMLElement): (state: State) => void {
   let pressed = false;
   let waiting: State | null = null;
   root.addEventListener('pointerdown', () => (pressed = true));
+  // The text keeps the caret while the list's buttons are used with the mouse,
+  // but a name being typed is kept by leaving its field.
+  root.addEventListener('mousedown', (event) => {
+    const onButton = (event.target as HTMLElement).closest('button');
+    if (onButton && !root.querySelector('.rail__input')) event.preventDefault();
+  });
   const release = () => {
     if (!pressed) return;
     pressed = false;
@@ -53,6 +56,19 @@ export function createRail(root: HTMLElement): (state: State) => void {
   };
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
+
+  /** Kept out of the markup, so the icon turns instead of being built again. */
+  const paintTheme = (state: State) => {
+    const button = root.querySelector<HTMLElement>('.rail__theme');
+    if (!button) return;
+    const toDark = effectiveTheme(state.theme) === 'light';
+    button.classList.toggle('is-moon', toDark);
+    const label = strings.themeSwitch(toDark ? strings.themeDark : strings.themeLight);
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    // Drawn in place at first; it turns only once it is on screen.
+    requestAnimationFrame(() => button.classList.add('is-ready'));
+  };
 
   const paint = (state: State) => {
     root.classList.toggle('is-open', state.railOpen);
@@ -89,8 +105,13 @@ export function createRail(root: HTMLElement): (state: State) => void {
                 <span class="rail__title"><span class="rail__name">${title}</span></span>
                 <span class="rail__time">${escapeHtml(timeLabel(draft.updatedAt))}</span>
               </button>
-              <button type="button" class="rail__rename" data-action="rename" data-id="${id}"
-                      title="${strings.rename}" aria-label="${strings.renameLabel(title)}">${PENCIL}</button>
+              <span class="rail__tools">
+                <button type="button" data-action="pin" data-id="${id}" aria-pressed="${!!draft.pinned}"
+                        title="${draft.pinned ? strings.unpin : strings.pin}"
+                        aria-label="${draft.pinned ? strings.unpinLabel(title) : strings.pinLabel(title)}">${draft.pinned ? icons.pinned : icons.pin}</button>
+                <button type="button" data-action="rename" data-id="${id}"
+                        title="${strings.rename}" aria-label="${strings.renameLabel(title)}">${icons.pencil}</button>
+              </span>
             </div>`;
           })
           .join('');
@@ -113,24 +134,30 @@ export function createRail(root: HTMLElement): (state: State) => void {
         : '';
 
     const html = `
-      <div class="rail__head" aria-hidden="true">${logo}<span class="rail__name-mark">${strings.appName}</span></div>
-      <div class="rail__create">
-        <button type="button" class="rail__new" data-action="new"><span>${strings.newDraft}</span>${keys(strings.newDraftKeys)}</button>
+      <div class="rail__head">
+        <span class="rail__brand" aria-hidden="true">${logo}<span>${strings.appName}</span></span>
+        <button type="button" class="bar__button rail__theme" data-action="theme">${THEME_ICON}</button>
+        <button type="button" class="bar__button rail__close" data-action="close" aria-label="${strings.close}">${icons.close}</button>
       </div>
+      ${action('new', strings.newDraft, keys(strings.newDraftKeys))}
+      ${action('search', strings.searchDrafts, keys(strings.searchKeys))}
       <div class="rail__list">${groups || `<div class="rail__empty">${strings.railEmpty}</div>`}</div>
       <div class="rail__foot">
-        ${action('search', strings.searchDrafts, keys(strings.searchKeys))}
+        ${state.trash.length ? action('trash', strings.trash, `<span class="rail__count">${state.trash.length}</span>`) : ''}
         ${action('settings', strings.settings + news, keys(strings.settingsKeys))}
-        <button type="button" class="rail__action rail__close" data-action="close"><span>${strings.close}</span>${keys(strings.escKey)}</button>
       </div>`;
-    if (html === last) return;
+    if (html === last) {
+      paintTheme(state);
+      return;
+    }
     last = html;
     // Rebuilding the markup makes a new list, scrolled to its top: opening a
     // draft near the bottom would throw the writer back up. The list keeps
     // where it was, and moves only as far as it takes to show a draft that
     // became the open one elsewhere — a new one, or one picked in search.
     const scrolled = root.querySelector<HTMLElement>('.rail__list')?.scrollTop ?? 0;
-    root.innerHTML = html;
+    rebuild(root, html);
+    paintTheme(state);
     const list = root.querySelector<HTMLElement>('.rail__list');
     if (!list) return;
     list.scrollTop = scrolled;

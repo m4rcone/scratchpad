@@ -1,12 +1,5 @@
 /**
- * What the toolbar's formatting buttons do to the text. Every one of ByteMD's
- * actions — its own and those of the gfm, math and mermaid plugins — formats
- * through three helpers it hands them in its editor context: `wrapText`,
- * `replaceLines` and `appendBlock`. `editor.ts` swaps those three for the ones
- * built here, so every button and every shortcut gets them at once, with
- * nothing hidden or re-declared in the toolbar.
- *
- * What they do differently from ByteMD's:
+ * What the formatting menu and its shortcuts do to the text.
  *
  * - A selection that ends at the start of a line — a triple-click, or
  *   shift-down — stops at the line above: the line break selected with the
@@ -19,20 +12,17 @@
  *   and are told apart: italic on `**bold**` makes it both (`emphasis.ts`).
  * - Wrapping where there is no word writes a placeholder to type over: a bare
  *   `~~~~` or `$$` would open a block that swallows the rest of the draft.
- * - The line buttons toggle and convert: a list item clicked as a list loses
- *   its marker, a bullet clicked as numbered becomes numbered, and a heading
+ * - The line formats toggle and convert: a list item made a list again loses
+ *   its marker, a bullet made a numbered item becomes numbered, and a heading
  *   takes the item's place instead of writing `## - item`. Blank lines in
  *   the selection stay blank, and numbers count per nesting level.
- * - A block appended at the end of the draft is selected where it landed, not
- *   one line below; a fence appended over a selection wraps it.
+ * - A block appended at the end of the draft is selected where it landed; a
+ *   fence appended over a selection wraps it.
  *
- * The functions over lines are pure, and tested; `editorUtils` at the bottom
- * is the thin part that reads and writes CodeMirror.
+ * The functions over lines are pure, and tested; `commands.ts` is the thin
+ * part that reads and writes the editor.
  */
-import type { Editor as CodeMirrorEditor } from 'codemirror';
-import type CodeMirror from 'codemirror';
 import { pairAround, pairsOf } from './emphasis.ts';
-import { strings } from './strings.ts';
 import { isBullet, isNumber, parseLine, readFence } from './syntax.ts';
 import type { LineParts } from './syntax.ts';
 
@@ -57,7 +47,8 @@ export interface Edit extends Span {
   head: number;
 }
 
-const before = (a: Pos, b: Pos) => a.line < b.line || (a.line === b.line && a.ch < b.ch);
+export const before = (a: Pos, b: Pos) =>
+  a.line < b.line || (a.line === b.line && a.ch < b.ch);
 
 /** A selection as CodeMirror keeps it, start first. */
 export function ordered(anchor: Pos, head: Pos): Span {
@@ -273,29 +264,6 @@ export type LineAction =
   | { kind: 'quote' }
   | { kind: 'heading'; level: number };
 
-/** The line each `replaceLines` callback is asked to map: see `lineActionOf`. */
-export const LINE_PROBE = 'text';
-
-/**
- * Which button called `replaceLines`. ByteMD hands over only the function it
- * maps each line through, so it is asked what it makes of `LINE_PROBE`, and
- * the answer is read as markdown, not matched as a string: a lead of one kind
- * in front of the line, untouched — `- `, `1. `, `- [ ] `, `> `, `## `, or the
- * same written another way. `null` for anything else, which is then applied
- * line by line as it was. `format.test.ts` runs ByteMD's own callbacks
- * through this, so an upgrade that writes something else fails a test.
- */
-export function lineActionOf(written: string): LineAction | null {
-  const p = parseLine(written);
-  if (p.body !== LINE_PROBE || p.indent) return null;
-  const leads = [p.quote !== '', p.marker !== null, p.heading > 0].filter(Boolean);
-  if (leads.length !== 1) return null;
-  if (p.quote) return /^>[ \t]?$/.test(p.quote) ? { kind: 'quote' } : null;
-  if (p.heading) return { kind: 'heading', level: p.heading };
-  if (p.box !== null) return p.box === ' ' ? { kind: 'task' } : null;
-  return isNumber(p.marker) ? { kind: 'ordered' } : { kind: 'bullet' };
-}
-
 /**
  * The lines of one selection, as a line button leaves them. When every line
  * with words is already what the button makes, the button takes it off;
@@ -353,6 +321,9 @@ export function applyLineAction(action: LineAction, lines: string[]): string[] {
     case 'heading':
       // A heading is a line of its own: the item's marker, box and indent
       // give way to it. A quote stays around it.
+      // A heading made the same heading again is text again.
+      if (filled.length > 0 && filled.every((p) => p.heading === action.level))
+        return parts.map((p, i) => (lines[i]!.trim() ? p.quote + p.body : lines[i]!));
       return parts.map((p, i) =>
         skip(lines[i]!) ? lines[i]! : `${p.quote}${'#'.repeat(action.level)} ${p.body}`,
       );
@@ -360,25 +331,32 @@ export function applyLineAction(action: LineAction, lines: string[]): string[] {
 }
 
 /**
- * Where a block goes: after the paragraph the caret is in, on the first empty
- * line at or below it, or after a new empty line at the end. `line` is the
- * block's first line once it is in.
+ * Where a block goes: on the caret's own line when it stands empty between
+ * paragraphs, or after the paragraph the caret is in. It is parted from what
+ * is above and below it by an empty line, since a table or a quote would
+ * otherwise take in the text that follows. `line` is the block's first line
+ * once it is in.
  */
-export function appendBlockAt(
+export function blockAt(
   lines: string[],
   caretLine: number,
   content: string,
 ): { at: Pos; text: string; line: number } {
-  for (let i = caretLine; i < lines.length; i++) {
-    if (!lines[i]!.trim()) {
-      return { at: { line: i, ch: lines[i]!.length }, text: `\n${content}`, line: i + 1 };
-    }
+  const blank = (i: number) => !lines[i]?.trim();
+  let i = caretLine;
+  while (i < lines.length && !blank(i)) i++;
+  const tail = i + 1 < lines.length && !blank(i + 1) ? '\n' : '';
+  if (i < lines.length) {
+    const free = i === 0 || blank(i - 1);
+    return {
+      at: { line: i, ch: lines[i]!.length },
+      text: `${free ? '' : '\n'}${content}${tail}`,
+      line: free ? i : i + 1,
+    };
   }
-  // No empty line below: one is added at the end, and the block after it.
-  // ByteMD counted the lines after adding it and landed one line too far.
   const last = lines.length - 1;
   return {
-    at: { line: last, ch: (lines[last] ?? '').length },
+    at: { line: last, ch: lines[last]!.length },
     text: `\n\n${content}`,
     line: last + 2,
   };
@@ -428,110 +406,5 @@ export function fenceSpan(
       head: 0,
     },
     line: from.line,
-  };
-}
-
-/**
- * Edits made back to front, so each one's positions still hold, as one step
- * for undo; then each edit's selection, moved by the edits before it.
- * Overlapping edits — two carets in one word — keep the first.
- */
-function apply(editor: CodeMirrorEditor, edits: Edit[]): void {
-  const at = (pos: Pos) => editor.indexFromPos(pos);
-  const sorted = [...edits].sort((a, b) => at(a.from) - at(b.from));
-  const kept: Edit[] = [];
-  for (const edit of sorted) {
-    const last = kept[kept.length - 1];
-    if (last && at(edit.from) < at(last.to)) continue;
-    kept.push(edit);
-  }
-  if (!kept.length) return;
-  let shift = 0;
-  const marks = kept.map((edit) => {
-    const start = at(edit.from) + shift;
-    shift += edit.text.length - (at(edit.to) - at(edit.from));
-    return [start + edit.anchor, start + edit.head] as const;
-  });
-  editor.operation(() => {
-    for (const edit of [...kept].reverse()) {
-      editor.replaceRange(edit.text, edit.from, edit.to, '+format');
-    }
-    editor.setSelections(
-      marks.map(([anchor, head]) => ({
-        anchor: editor.posFromIndex(anchor),
-        head: editor.posFromIndex(head),
-      })),
-      marks.length - 1,
-    );
-  });
-}
-
-/** The three helpers ByteMD's actions format through, done as above. */
-export function editorUtils(codemirror: typeof CodeMirror, editor: CodeMirrorEditor) {
-  const lines = () => editor.getValue().split('\n');
-  const spans = () =>
-    editor.listSelections().map((range) => ordered(range.anchor, range.head));
-
-  return {
-    wrapText(open: string, close = open) {
-      const doc = lines();
-      const placeholder = strings.formatPlaceholders[open] ?? strings.formatPlaceholder;
-      const edits = spans().map((span) => {
-        if (before(span.from, span.to))
-          return wrapSpan(doc, span, open, close, placeholder);
-        const word = editor.findWordAt(span.from);
-        const found = { from: word.from(), to: word.to() };
-        return wrapSpan(doc, found, open, close, placeholder, span.from);
-      });
-      apply(
-        editor,
-        edits.filter((edit): edit is Edit => edit !== null),
-      );
-    },
-
-    replaceLines(replace: (line: string, index: number) => string) {
-      const doc = lines();
-      const action = lineActionOf(replace(LINE_PROBE, 0));
-      // The lines each selection covers, merged where two selections share one.
-      const blocks: [number, number][] = [];
-      for (const span of spans().sort((a, b) => a.from.line - b.from.line)) {
-        const { from, to } = trimLineBreak(doc, span);
-        const last = blocks[blocks.length - 1];
-        if (last && from.line <= last[1]) last[1] = Math.max(last[1], to.line);
-        else blocks.push([from.line, to.line]);
-      }
-      apply(
-        editor,
-        blocks.map(([first, last]) => {
-          const block = doc.slice(first, last + 1);
-          const next = action ? applyLineAction(action, block) : block.map(replace);
-          const text = next.join('\n');
-          return {
-            from: { line: first, ch: 0 },
-            to: { line: last, ch: doc[last]!.length },
-            text,
-            anchor: 0,
-            head: text.length,
-          };
-        }),
-      );
-    },
-
-    appendBlock(content: string): CodeMirror.Position {
-      const doc = lines();
-      // One block, at the main selection, as ByteMD placed it.
-      const anchor = editor.getCursor('anchor');
-      const head = editor.getCursor('head');
-      if (before(anchor, head) || before(head, anchor)) {
-        const fenced = fenceSpan(doc, ordered(anchor, head), content);
-        if (fenced) {
-          apply(editor, [fenced.edit]);
-          return codemirror.Pos(fenced.line, 0);
-        }
-      }
-      const block = appendBlockAt(doc, head.line, content);
-      editor.replaceRange(block.text, block.at, block.at, '+format');
-      return codemirror.Pos(block.line, 0);
-    },
   };
 }

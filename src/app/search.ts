@@ -8,6 +8,7 @@
  * input, and `aria-activedescendant` names the row the arrows are on.
  */
 import type { State } from './store.ts';
+import { icons } from './icons.ts';
 import { escapeHtml, keyHints, markMatches, withKey } from './html.ts';
 import { draftTitle, matches, snippetOf, timeLabel } from './model.ts';
 import { strings } from './strings.ts';
@@ -26,9 +27,9 @@ export interface Search {
 
 export function createSearch(root: HTMLElement): Search {
   root.innerHTML = `
-    <div class="search__col">
+    <div class="panel__card">
       <div class="search__row">
-        <span class="search__slash">/</span>
+        <span class="search__icon" aria-hidden="true">${icons.search}</span>
         <input class="search__input" type="text" spellcheck="false" autocomplete="off"
                placeholder="${strings.searchPlaceholder}" aria-label="${strings.searchPlaceholder}"
                role="combobox" aria-expanded="true" aria-autocomplete="list"
@@ -37,7 +38,7 @@ export function createSearch(root: HTMLElement): Search {
       <div class="search__meta">
         <span class="search__count" aria-live="polite"></span>
         <span class="search__help">${keyHints(strings.searchKeysHelp)}</span>
-        <button type="button" class="search__close" data-action="close">${withKey(strings.escKey, strings.close)}</button>
+        <button type="button" class="panel__close" data-action="close">${withKey(strings.escKey, strings.close)}</button>
       </div>
       <div class="search__results" id="search-results" role="listbox" aria-label="${strings.searchPlaceholder}"></div>
     </div>`;

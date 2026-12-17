@@ -2,7 +2,7 @@
  * Draft storage on IndexedDB: no practical size ceiling and asynchronous
  * writes, so saving never blocks typing.
  */
-import { mergeDraft, renamedLater } from './merge.ts';
+import { mergeDraft, marksLater } from './merge.ts';
 import type { Draft, DraftStore } from './types.ts';
 
 const DB_NAME = 'scratchpad';
@@ -44,7 +44,7 @@ function run<T>(
 export function indexedDbStore(): DraftStore {
   let db: Promise<IDBDatabase> | null = null;
   // A failed open is not kept: the store's retry would otherwise be handed
-  // the same rejection forever, and the footer would say "not saved" for the
+  // the same rejection forever, and the status would say "not saved" for the
   // rest of the session even once the disk is back. A connection Chrome
   // closes under the page (storage cleared, disk gone) is dropped the same way.
   const database = () =>
@@ -82,7 +82,7 @@ export function indexedDbStore(): DraftStore {
           // them last: an older caret save keeps the text on the disk, and
           // must not take away the name another tab has just given.
           const textWins = stored.updatedAt <= copy.updatedAt;
-          if (textWins || renamedLater(copy, stored))
+          if (textWins || marksLater(copy, stored))
             store.put(mergeDraft(stored, copy, textWins));
         };
         return read;

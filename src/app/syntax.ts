@@ -1,9 +1,9 @@
 /**
  * Markdown read by hand, where the parse cannot help: a line's lead, which
- * the toolbar, the list continuation, the task boxes and the title read from
- * the text as it is typed, and front matter, which the editor colours, the
+ * the format commands, the list continuation, the task boxes and the title read
+ * from the text as it is typed, and front matter, which the editor colours, the
  * preview leaves out and the title is taken from. How markdown renders is
- * `plugins.ts`; what a line or a front matter is, is here and nowhere else.
+ * `render.ts`; what a line or a front matter is, is here and nowhere else.
  */
 
 /** A line read as markdown reads its lead: quote, indent, marker, box, heading. */
@@ -104,6 +104,8 @@ function scalarOf(raw: string): string {
 export interface FrontMatter {
   /** How many lines it takes, fences included; 0 when there is none. */
   lines: number;
+  /** Where the text after it starts. */
+  end: number;
   /**
    * Its `title:`, or else its `name:` — what a post, a skill or an agent
    * definition is called — with the quotes taken off. Empty when it has
@@ -112,7 +114,7 @@ export interface FrontMatter {
   name: string;
 }
 
-const NONE: FrontMatter = { lines: 0, name: '' };
+const NONE: FrontMatter = { lines: 0, end: 0, name: '' };
 
 /**
  * The front matter at the top of a draft — a `---` line, YAML, and the first
@@ -122,10 +124,9 @@ const NONE: FrontMatter = { lines: 0, name: '' };
  * What lies between them must read as YAML, with a lowercase `key:` at
  * least, or the `---` is a rule: a draft that opens with one and uses more as
  * separators is prose, and so is one whose code sample holds a `---`, and two
- * rules in a row are two rules. That also keeps the
- * editor on this rule: its YAML mode ends front matter at any line that starts
- * with `---` or `...`, and here such a line is either the closing fence or no
- * YAML.
+ * rules in a row are two rules. That also keeps the editor on this rule: its
+ * YAML mode ends front matter at any line that starts with `---` or `...`, and
+ * here such a line is either the closing fence or no YAML.
  */
 export function readFrontMatter(text: string): FrontMatter {
   if (!/^---[ \t]*\r?(\n|$)/.test(text)) return NONE;
@@ -141,7 +142,8 @@ export function readFrontMatter(text: string): FrontMatter {
       '',
     );
     if (/^---[ \t]*$/.test(line)) {
-      return keyed ? { lines: count, name: title || name } : NONE;
+      const after = end < 0 ? text.length : end + 1;
+      return keyed ? { lines: count, end: after, name: title || name } : NONE;
     }
     if (!YAML_LINE.test(line)) return NONE;
     keyed ||= YAML_KEY.test(line);
@@ -165,14 +167,10 @@ export const frontMatterLines = (text: string) => readFrontMatter(text).lines;
  * code block that would run past the closing fence into the text. Every
  * character keeps its offset, which the task boxes are found by (`tasks.ts`).
  *
- * `remark-frontmatter` would do this, but the version that fits ByteMD's
- * parser turns every list and quote in a draft into plain text once the draft
- * opens with a `---` it does not close.
+ * `remark-frontmatter` would do this too, with a rule of its own for what a
+ * front matter is; this one is the rule the title and the editor go by.
  */
 export function blankFrontMatter(text: string): string {
-  const lines = frontMatterLines(text);
-  if (!lines) return text;
-  let end = 0;
-  for (let i = 0; i < lines; i++) end = text.indexOf('\n', end) + 1 || text.length;
+  const { end } = readFrontMatter(text);
   return text.slice(0, end).replace(/[^\r\n]/g, ' ') + text.slice(end);
 }

@@ -15,7 +15,7 @@
  */
 import type { Draft } from '../storage/types.ts';
 import { SCHEMA_VERSION } from '../storage/types.ts';
-import { cleanName, isTextFile, newDraft, slugOf } from './model.ts';
+import { cleanName, isDraft, isTextFile, newDraft, slugOf } from './model.ts';
 import { strings } from './strings.ts';
 import type { ZipEntry } from './zip.ts';
 
@@ -83,25 +83,6 @@ export function writeBackup(drafts: Draft[], now = Date.now()): string {
 }
 
 /**
- * The shape `newDraft` gives an id. A backup is a file anyone can write, and
- * the id is put into the rail's and search's markup as an attribute, so
- * anything else — a quote, a bracket — is turned away here.
- */
-const DRAFT_ID = /^[\w-]{1,64}$/;
-
-const isDraft = (value: unknown): value is Draft => {
-  const draft = value as Partial<Draft> | null;
-  return (
-    !!draft &&
-    typeof draft.id === 'string' &&
-    DRAFT_ID.test(draft.id) &&
-    typeof draft.text === 'string' &&
-    Number.isFinite(draft.createdAt) &&
-    Number.isFinite(draft.updatedAt)
-  );
-};
-
-/**
  * Reads a backup file. Throws when the text is not one, so the caller can say
  * so instead of restoring nothing in silence. A draft that does not hold up is
  * skipped; the rest still come back. A date in the future — a clock off
@@ -135,6 +116,9 @@ export function readBackup(text: string, now = Date.now()): Backup {
     // would never win over a copy that is already here.
     if (Number.isFinite(draft.nameAt)) restored.nameAt = Math.min(draft.nameAt!, now);
     else if (name) restored.nameAt = now;
+    if (draft.pinned === true) restored.pinned = true;
+    if (Number.isFinite(draft.pinAt)) restored.pinAt = Math.min(draft.pinAt!, now);
+    else if (restored.pinned) restored.pinAt = now;
     return restored;
   });
   return { createdAt: Number(file.createdAt) || 0, drafts };

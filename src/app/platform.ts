@@ -39,18 +39,21 @@ const MAC_GLYPHS: Record<string, string> = {
   Shift: '⇧',
 };
 /** Modifiers in the order the app writes them: `⌘⇧F`, `Ctrl+Shift+F`. */
-const ORDER = ['Cmd', 'Mod', 'Ctrl', 'Alt', 'Option', 'Shift'];
+const ORDER = ['Cmd', 'Ctrl', 'Alt', 'Option', 'Shift'];
 
 /**
- * A chord as ByteMD and CodeMirror write it — `Cmd-Shift-C`, `Shift-Cmd-K` —
- * in the app's own notation, so every shortcut in the `?` sheet reads alike:
- * `⌘⇧C` on a Mac, `Ctrl+Shift+C` elsewhere, modifiers always in one order.
+ * A chord as CodeMirror writes it — `Mod-b`, `Shift-Mod-k` — in the app's own
+ * notation, so every shortcut reads alike: `⌘⇧K` on a Mac, `Ctrl+Shift+K`
+ * elsewhere, modifiers always in one order. `Mod` is ⌘ there and Ctrl here.
  */
 export function formatChord(chord: string, mac = isMac): string {
   const parts = chord.split(/-(?!$)/);
-  const key = parts.pop() ?? '';
-  const mods = parts.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  if (!mac) return [...mods.map((mod) => (mod === 'Mod' ? 'Ctrl' : mod)), key].join('+');
+  const last = parts.pop() ?? '';
+  const key = last.length === 1 ? last.toUpperCase() : last;
+  const mods = parts
+    .map((mod) => (mod === 'Mod' ? (mac ? 'Cmd' : 'Ctrl') : mod))
+    .sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  if (!mac) return [...mods, key].join('+');
   return mods.map((mod) => MAC_GLYPHS[mod] ?? mod).join('') + key;
 }
 
@@ -66,20 +69,4 @@ export function shortcutKey(event: Pick<KeyboardEvent, 'key' | 'code'>): string 
   if (/^[a-z]$/.test(key)) return key;
   const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
   return letter ? letter.toLowerCase() : key;
-}
-
-/**
- * How wide the page's scrollbars are: 0 where they float over the content
- * (macOS by default), their width where they take a column of their own
- * (Windows, Linux, a Mac set to always show them). Measured, not guessed from
- * the OS: a Mac can have either.
- */
-export function scrollbarWidth(): number {
-  const probe = document.createElement('div');
-  probe.style.cssText =
-    'position:absolute;top:-999px;width:100px;height:100px;overflow:scroll';
-  document.body.append(probe);
-  const width = probe.offsetWidth - probe.clientWidth;
-  probe.remove();
-  return width;
 }

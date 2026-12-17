@@ -2,7 +2,7 @@
 import type { Draft } from '../storage/types.ts';
 import { SCHEMA_VERSION } from '../storage/types.ts';
 import { strings } from './strings.ts';
-import { parseLine, readFrontMatter } from './syntax.ts';
+import { parseLine, readFence, readFrontMatter } from './syntax.ts';
 import type { FrontMatter } from './syntax.ts';
 
 export function newDraft(text = ''): Draft {
@@ -18,6 +18,26 @@ export function newDraft(text = ''): Draft {
 }
 
 /**
+ * The shape `newDraft` gives an id. A backup is a file anyone can write, and
+ * the id is put into the rail's and search's markup as an attribute, so
+ * anything else — a quote, a bracket — is turned away here.
+ */
+const DRAFT_ID = /^[\w-]{1,64}$/;
+
+/** Whether what was read — from a backup, or the store's mirror — is a draft. */
+export function isDraft(value: unknown): value is Draft {
+  const draft = value as Partial<Draft> | null;
+  return (
+    !!draft &&
+    typeof draft.id === 'string' &&
+    DRAFT_ID.test(draft.id) &&
+    typeof draft.text === 'string' &&
+    Number.isFinite(draft.createdAt) &&
+    Number.isFinite(draft.updatedAt)
+  );
+}
+
+/**
  * The front matter of the last draft read. The rail and search ask for a
  * draft's title and then its snippet, and both start from it.
  */
@@ -29,12 +49,29 @@ function frontMatterOf(text: string): FrontMatter {
 }
 
 /**
+ * The lines from `start` on that say something, and where each ends: not the
+ * blank ones, nor the fence of a code block, whose code says it instead. Read
+ * one at a time, since the rail wants the first of every draft on each
+ * keystroke, however long they are.
+ */
+function* linesFrom(text: string, start: number) {
+  while (start < text.length) {
+    const at = text.indexOf('\n', start);
+    const end = at < 0 ? text.length : at;
+    const line = text.slice(start, end);
+    if (line.trim() && !readFence(line)) yield { line, end };
+    start = end + 1;
+  }
+}
+
+/**
  * The title is the first non-empty line — never a dialog asking for a name —
  * read the way the preview would show it: without the block marker in front
  * (heading, quote, list, task box) and with inline markup reduced to its text.
  * A draft that opens with `- [ ] ship [the fix](https://…)` is titled
- * "ship the fix", not with the URL. Underscores are left alone, since they are
- * as likely to be `snake_case` as emphasis.
+ * "ship the fix", not with the URL, and one that opens with a code block by its
+ * first line of code. Underscores are left alone, since they are as likely to be
+ * `snake_case` as emphasis.
  *
  * Front matter is not shown in the preview, so it is not the first line
  * either: its `title:` or `name:` is the title, and without one the title is
@@ -43,12 +80,9 @@ function frontMatterOf(text: string): FrontMatter {
 export function titleOf(text: string): string {
   const front = frontMatterOf(text);
   if (front.name) return front.name.slice(0, 46);
-  const first = text
-    .split('\n')
-    .slice(front.lines)
-    .find((line) => line.trim());
+  const [first] = linesFrom(text, front.end);
   if (!first) return '';
-  return parseLine(first.trim())
+  return parseLine(first.line.trim())
     .body.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
     .replace(/(\*\*|~~|`)/g, '')
@@ -116,51 +150,61 @@ export function fold(text: string): { text: string; at: number[] } {
 }
 
 /**
- * The folded text alone, for a yes-or-no match: no offsets to keep. Folded a
- * character at a time like `fold`, so the filter, the snippet and the marks
- * all agree — lowering a whole string turns a final `Σ` into `ς`, and one
- * character at a time into `σ`.
+ * The folded text alone, for a yes-or-no match: no offsets to keep. What is
+ * not ASCII is folded a character at a time like `fold`, so the filter, the
+ * snippet and the marks all agree — lowering a whole string turns a final `Σ`
+ * into `ς`, and one character at a time into `σ`.
  */
-function folded(text: string): string {
-  let out = '';
-  for (const char of text) out += plain(char);
-  return out;
-}
+const folded = (text: string) => text.replace(/[^\0-\x7f]/gu, plain).toLowerCase();
 
 /** A query as search compares it: folded, and without the spaces around it. */
 const needleOf = (query: string) => folded(query.trim());
 
-/**
- * The line under a search result. With no query it is the start of the body —
- * the title is already printed right above it, so repeating it says nothing.
- * With one, it is a window centred on the first match, title included.
- */
-export function snippetOf(text: string, query: string, named = false): string {
-  const flatten = (value: string) =>
-    value
-      .replace(/\s+/g, ' ')
-      .replace(/^#+\s*/, '')
-      .trim();
+/** How much of a draft a snippet shows: about a line of the search panel. */
+const SNIPPET = 100;
+
+/** Text on one line, as a snippet shows it. */
+const flatten = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/^#+ /, '');
+
+/** The text around the first match, from a whole word, or nothing without one. */
+function around(text: string, needle: string): string {
   const flat = flatten(text);
-  const limit = 78;
-  const needle = needleOf(query);
-  if (!needle) {
-    // After the front matter, and after the line the title came from, if it
-    // came from one: the title's own line is already printed above. A draft
-    // named by hand has none of its lines above, so it starts at the first.
-    const front = frontMatterOf(text);
-    const lines = text.split('\n').slice(front.lines);
-    const first = front.name || named ? 0 : lines.findIndex((line) => line.trim()) + 1;
-    const body = flatten(lines.slice(first).join('\n'));
-    return body.slice(0, limit) + (body.length > limit ? '…' : '');
-  }
   const { text: haystack, at: from } = fold(flat);
   const found = haystack.indexOf(needle);
-  if (found < 0) return flat.slice(0, limit) + (flat.length > limit ? '…' : '');
+  if (found < 0) return '';
   const at = from[found]!;
-  const start = Math.max(0, at - 28);
-  const cut = flat.slice(start, start + limit);
-  return (start ? '…' : '') + cut + (start + limit < flat.length ? '…' : '');
+  let start = Math.max(0, at - 28);
+  const word = flat.indexOf(' ', start - 1) + 1;
+  if (start && word && word <= at) start = word;
+  const end = start + SNIPPET;
+  return (start ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '');
+}
+
+/**
+ * The line under a draft's title, in search and in the trash: where the query
+ * is found, or the start of the body. The title is printed right above, so its
+ * own line is left out unless the query is only there and the title does not
+ * show it: in a link's address, say, or in the front matter.
+ */
+export function snippetOf(text: string, query: string, named = false): string {
+  // A draft named by hand, or by its front matter, has none of its lines above.
+  const front = frontMatterOf(text);
+  const lines = linesFrom(text, front.end);
+  const title = front.name || named ? null : lines.next().value;
+  const needle = needleOf(query);
+  if (needle) {
+    const body = text.slice(title?.end ?? front.end);
+    const shown = folded(titleOf(text)).includes(needle);
+    const found = around(body, needle) || (shown ? '' : around(text, needle));
+    if (found) return found;
+  }
+  let body = '';
+  for (const { line } of lines) {
+    body += ` ${line}`;
+    const flat = flatten(body);
+    if (flat.length > SNIPPET) return `${flat.slice(0, SNIPPET)}…`;
+  }
+  return flatten(body);
 }
 
 export function wordCount(text: string): number {
@@ -171,18 +215,26 @@ export function wordCount(text: string): number {
 /**
  * A rough token count, for text headed to a model: about four characters a
  * token, which is close for English prose and code and within reach for most
- * other text. The footer shows it with a `~`, never as exact.
+ * other text. The status shows it with a `~`, never as exact.
  */
 export function tokenEstimate(text: string): number {
   return Math.ceil(text.trim().length / 4);
 }
 
-/** Small counts as they are, then `1.9k`, then `12k`: the footer is one line. */
+/** Small counts as they are, then `1.9k`, then `12k`: the status is one line. */
 export function compactCount(count: number): string {
   if (count < 1000) return String(count);
   if (count < 10000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return `${Math.round(count / 1000)}k`;
 }
+
+// Kept: making one takes longer than everything else a row of the rail does,
+// and there is one for every draft on every keystroke.
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const dayAndMonth = new Intl.DateTimeFormat(undefined, {
+  day: '2-digit',
+  month: '2-digit',
+});
 
 /** Clock for today, weekday for this week, date beyond that. */
 export function timeLabel(at: number, now = Date.now()): string {
@@ -194,9 +246,24 @@ export function timeLabel(at: number, now = Date.now()): string {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   }
   if (now - at < 7 * 86400000) {
-    return date.toLocaleDateString(undefined, { weekday: 'short' }).toLowerCase();
+    const day = weekday.format(date);
+    return day.charAt(0).toUpperCase() + day.slice(1);
   }
-  return date.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
+  return dayAndMonth.format(date);
+}
+
+/**
+ * Whole days left, out of `days`, to a deleted draft: its last one counts, and
+ * at 0 its time is up. They run from its last edit when that came later, since
+ * a version from before 2.0 lists the draft again, and it can be edited there.
+ */
+export function daysLeft(
+  { trashAt, updatedAt }: Pick<Draft, 'trashAt' | 'updatedAt'>,
+  days: number,
+  now = Date.now(),
+): number {
+  if (trashAt === undefined) return days;
+  return Math.ceil(days - (now - Math.max(trashAt, updatedAt)) / 86400000);
 }
 
 export interface DraftGroup {
@@ -204,21 +271,31 @@ export interface DraftGroup {
   drafts: Draft[];
 }
 
-/** Groups for the rail: today, yesterday, older. Empty groups are dropped. */
+/**
+ * Groups for the rail: the pinned ones, in the order they were pinned, then
+ * today, yesterday, older. Empty groups are dropped.
+ */
 export function groupByDay(drafts: Draft[], now = Date.now()): DraftGroup[] {
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-  const startOfYesterday = startOfToday - 86400000;
+  // By the calendar: a day the clocks change on is not 24 hours long.
+  const startOfYesterday = new Date(startOfToday - 1).setHours(0, 0, 0, 0);
+  const pinned = drafts
+    .filter((draft) => draft.pinned)
+    .sort((a, b) => (a.pinAt ?? 0) - (b.pinAt ?? 0));
   const buckets: DraftGroup[] = [
     { label: 'today', drafts: [] },
     { label: 'yesterday', drafts: [] },
     { label: 'earlier', drafts: [] },
   ];
   for (const draft of drafts) {
+    if (draft.pinned) continue;
     if (draft.updatedAt >= startOfToday) buckets[0]!.drafts.push(draft);
     else if (draft.updatedAt >= startOfYesterday) buckets[1]!.drafts.push(draft);
     else buckets[2]!.drafts.push(draft);
   }
-  return buckets.filter((group) => group.drafts.length > 0);
+  return [{ label: 'pinned', drafts: pinned }, ...buckets].filter(
+    (group) => group.drafts.length > 0,
+  );
 }
 
 /**

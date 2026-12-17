@@ -1,7 +1,8 @@
 /**
- * Preferences live in `chrome.storage.local`: a handful of small values that
- * have to be there on the very first frame. Outside the extension (vite dev)
- * it falls back to localStorage so the page still runs.
+ * Preferences live in `chrome.storage.local`, a handful of small values. It
+ * answers a few frames after the page is up, so a copy is kept in
+ * `localStorage` for the first one (`peek`). Outside the extension (vite dev)
+ * that copy is all there is, so the page still runs.
  */
 import type { Prefs, PrefsStore, ReadingFont, ThemeChoice } from './types.ts';
 
@@ -37,6 +38,11 @@ function sanitize(raw: unknown): Partial<Prefs> {
   if (typeof value.whatsNew === 'string' || value.whatsNew === null) {
     prefs.whatsNew = value.whatsNew as string | null;
   }
+  if (typeof value.announce === 'string' || value.announce === null) {
+    prefs.announce = value.announce as string | null;
+  }
+  if (typeof value.railHidden === 'boolean') prefs.railHidden = value.railHidden;
+  if (typeof value.spellcheck === 'boolean') prefs.spellcheck = value.spellcheck;
   if (Number.isFinite(value.lastBackup) || value.lastBackup === null) {
     prefs.lastBackup = value.lastBackup as number | null;
   }
@@ -46,13 +52,18 @@ function sanitize(raw: unknown): Partial<Prefs> {
 const hasChromeStorage = () => typeof chrome !== 'undefined' && !!chrome.storage?.local;
 
 export function prefsStore(): PrefsStore {
-  async function read(): Promise<Partial<Prefs>> {
+  /** The copy `localStorage` holds: all there is in vite dev, and `peek`'s own. */
+  const local = (): Partial<Prefs> =>
+    sanitize(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+  /** Throws when the profile cannot be read, which `write` has to know. */
+  const stored = async (): Promise<Partial<Prefs>> =>
+    hasChromeStorage() ? sanitize((await chrome.storage.local.get(KEY))[KEY]) : local();
+
+  function keep(prefs: Partial<Prefs>) {
     try {
-      if (hasChromeStorage()) return sanitize((await chrome.storage.local.get(KEY))[KEY]);
-      const raw = localStorage.getItem(KEY);
-      return raw ? sanitize(JSON.parse(raw)) : {};
+      localStorage.setItem(KEY, JSON.stringify(prefs));
     } catch {
-      return {};
+      /* the service worker has no localStorage, and a full one only costs a frame */
     }
   }
 
@@ -61,18 +72,33 @@ export function prefsStore(): PrefsStore {
   let queue: Promise<void> = Promise.resolve();
 
   return {
-    read,
+    async read() {
+      try {
+        const prefs = await stored();
+        keep(prefs);
+        return prefs;
+      } catch {
+        return {};
+      }
+    },
     write(prefs) {
       queue = queue.then(async () => {
         try {
-          const merged = { ...(await read()), ...prefs };
+          const merged = { ...(await stored()), ...prefs };
           if (hasChromeStorage()) await chrome.storage.local.set({ [KEY]: merged });
-          else localStorage.setItem(KEY, JSON.stringify(merged));
+          keep(merged);
         } catch {
           /* a full or unavailable profile must never break typing */
         }
       });
       return queue;
+    },
+    peek() {
+      try {
+        return local();
+      } catch {
+        return {};
+      }
     },
   };
 }

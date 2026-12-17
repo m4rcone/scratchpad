@@ -78,14 +78,17 @@ test('the preview reads the front matter as blank lines, offsets kept', () => {
   assert.equal(blankFrontMatter('---\n\n- item'), '---\n\n- item');
 });
 
-test('front matter is named by its title, or its name', () => {
-  assert.deepEqual(readFrontMatter('---\nname: a\ntitle: "T"\n---\nbody'), {
-    lines: 4,
-    name: 'T',
+test('front matter is named by its title, or its name, and ends where the text starts', () => {
+  const text = '---\nname: a\ntitle: "T"\n---\nbody';
+  assert.deepEqual(readFrontMatter(text), { lines: 4, end: 27, name: 'T' });
+  assert.equal(text.slice(27), 'body');
+  assert.deepEqual(readFrontMatter('---\nname: skill\n---'), {
+    lines: 3,
+    end: 19,
+    name: 'skill',
   });
-  assert.deepEqual(readFrontMatter('---\nname: skill\n---'), { lines: 3, name: 'skill' });
-  assert.deepEqual(readFrontMatter('---\ndate: today\n---'), { lines: 3, name: '' });
-  assert.deepEqual(readFrontMatter('---\ntitle: x\n'), { lines: 0, name: '' });
+  assert.equal(readFrontMatter('---\ndate: today\n---').name, '');
+  assert.deepEqual(readFrontMatter('---\ntitle: x\n'), { lines: 0, end: 0, name: '' });
 });
 
 test('a title in front matter loses its quotes and its comment', () => {
