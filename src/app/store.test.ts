@@ -926,3 +926,78 @@ test('deleting a named empty draft asks first, and can be undone', async () => {
   assert.ok(store.undoRemove());
   assert.equal(store.active()?.name, 'For later');
 });
+
+test('the view stays on when another draft is opened or created', async () => {
+  const stored = [draft({ id: 'a', updatedAt: 2 }), draft({ id: 'b', updatedAt: 1 })];
+  const store = createStore(disk(stored).store, noPrefs, 'system');
+  await store.load(() => '');
+  store.setMode('split');
+  store.open('b');
+  assert.equal(store.state.mode, 'split');
+  store.create();
+  assert.equal(store.state.mode, 'split');
+
+  store.setMode('read');
+  store.open('a');
+  assert.equal(store.state.mode, 'read');
+  // A blank page has nothing to read.
+  store.create();
+  assert.equal(store.state.mode, 'write');
+});
+
+test('write and split are remembered, reading is not', async () => {
+  let saved: Partial<Prefs> = {};
+  const prefs: PrefsStore = {
+    async read() {
+      return saved;
+    },
+    async write(next) {
+      saved = { ...saved, ...next };
+    },
+  };
+  const store = createStore(disk([draft({})]).store, prefs, 'system');
+  await store.load(() => '');
+  store.setMode('split');
+  store.setMode('read');
+  assert.equal(saved.mode, 'split');
+
+  const next = createStore(disk([draft({})]).store, prefs, 'system');
+  await next.load(() => '');
+  assert.equal(next.state.mode, 'split');
+
+  // A view picked while the disk is answering wins over the remembered one.
+  const early = createStore(disk([draft({})]).store, prefs, 'system');
+  const loading = early.load(() => '');
+  early.setMode('read');
+  await loading;
+  assert.equal(early.state.mode, 'read');
+});
+
+test('a draft deleted while another is being written does not come back', async () => {
+  const onDisk = new Map<string, Draft>();
+  let release!: () => void;
+  const writing = new Promise<void>((resolve) => (release = resolve));
+  const slow: DraftStore = {
+    async all() {
+      return [draft({ id: 'a', updatedAt: 2 }), draft({ id: 'b', updatedAt: 1 })];
+    },
+    async put(one) {
+      await writing;
+      onDisk.set(one.id, { ...one });
+    },
+    async remove(id) {
+      onDisk.delete(id);
+    },
+  };
+  const store = createStore(slow, noPrefs, 'system');
+  await store.load(() => '');
+  store.write('a, edited', 0);
+  store.open('b');
+  store.write('b, edited', 0);
+
+  const flushed = store.flush();
+  await store.remove();
+  release();
+  await flushed;
+  assert.deepEqual([...onDisk.keys()], ['a']);
+});

@@ -24,6 +24,7 @@ function sanitize(raw: unknown): Partial<Prefs> {
     prefs.theme = value.theme as ThemeChoice;
   if (READING_FONTS.includes(value.readingFont as ReadingFont))
     prefs.readingFont = value.readingFont as ReadingFont;
+  if (value.mode === 'write' || value.mode === 'split') prefs.mode = value.mode;
   if (typeof value.lineNumbers === 'boolean') prefs.lineNumbers = value.lineNumbers;
   if (
     value.focusWidth === null ||

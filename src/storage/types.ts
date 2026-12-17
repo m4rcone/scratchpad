@@ -55,6 +55,8 @@ export interface Prefs {
   activeId: string | null;
   theme: ThemeChoice;
   readingFont: ReadingFont;
+  /** The view to open in. Reading is not kept: a tab opens ready to type. */
+  mode: 'write' | 'split';
   /** Numbers in the source's margin, as a code editor has them. */
   lineNumbers: boolean;
   /**

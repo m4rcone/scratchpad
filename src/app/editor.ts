@@ -10,6 +10,7 @@
  */
 import { Editor as ByteMDComponent } from 'bytemd';
 import type { BytemdPlugin, EditorProps } from 'bytemd';
+import type CodeMirror from 'codemirror';
 import type { Editor as CodeMirrorEditor } from 'codemirror';
 import { markdownPlugins } from './plugins.ts';
 import type { Mode } from './store.ts';
@@ -19,7 +20,7 @@ import { frontMatterLines } from './syntax.ts';
 import { formatChord } from './platform.ts';
 import { strings } from './strings.ts';
 import { keyboardToolbar } from './toolbar.ts';
-import { collapseRepeatedMarker, outdentEmptyItem } from './lists.ts';
+import { outdentEmptyItem } from './lists.ts';
 import { toggleTask } from './tasks.ts';
 import { currentHeading, headingLine } from './toc.ts';
 
@@ -49,8 +50,16 @@ const ByteMD = ByteMDComponent as unknown as new (options: {
  */
 const BYTEMD_MODE = 'split';
 
+/** How many drafts keep their undo history while another one is open. */
+const KEPT_DOCS = 20;
+
 export interface Editor {
-  setText(text: string, caret?: number): void;
+  /**
+   * Puts a text in the editor. `id` says which draft it is: each one keeps its
+   * own undo history and scroll while the page is open, and gets them back
+   * when its text comes back as it was left.
+   */
+  setText(text: string, caret?: number, id?: string): void;
   getText(): string;
   focus(): void;
   /** Selects the whole draft, for when the clipboard refuses a copy. */
@@ -165,7 +174,7 @@ const HELP_ICONS: Record<string, string> = {
 /**
  * Whether CodeMirror's markdown mode read this line as a list item: its marker
  * is tagged `formatting-list`. A dash in a code block is not, so the list
- * corrections below never touch code.
+ * correction below never touches code.
  */
 function isListLine(cm: CodeMirrorEditor, line: number): boolean {
   const text = cm.getLine(line);
@@ -197,20 +206,6 @@ function continueList(cm: CodeMirrorEditor): void {
     }
   }
   cm.execCommand('newlineAndIndentContinueMarkdownList');
-}
-
-/**
- * The marker typed again right after enter wrote it — `- - ` — folded back
- * into one as the space that completes it is typed (`lists.ts`).
- */
-function foldRepeatedMarker(cm: CodeMirrorEditor, change: { text: string[] }): void {
-  if (change.text.join('\n') !== ' ' || cm.listSelections().length !== 1) return;
-  const caret = cm.getCursor();
-  const line = cm.getLine(caret.line);
-  if (caret.ch !== line.length) return;
-  const folded = collapseRepeatedMarker(line);
-  if (folded === null || !isListLine(cm, caret.line)) return;
-  cm.replaceRange(folded, { line: caret.line, ch: 0 }, caret, '+input');
 }
 
 const viewLabel = (label: string) => `<span class="view-label">${label}</span>`;
@@ -319,6 +314,10 @@ export function createEditor(
   let restoring = false;
 
   let cm: CodeMirrorEditor | null = null;
+  let newDoc: typeof CodeMirror.Doc | null = null;
+  /** The draft on screen, and the documents of the ones shown before it. */
+  let shown: string | undefined;
+  const docs = new Map<string, CodeMirror.Doc>();
   let text = '';
   let pendingCaret: number | null = null;
   let pendingFocus = false;
@@ -364,6 +363,33 @@ export function createEditor(
     if (caretLine) cm.removeLineClass(caretLine as never, 'gutter', 'is-current');
     if (line) cm.addLineClass(line, 'gutter', 'is-current');
     caretLine = line;
+  }
+
+  /**
+   * Shows another draft in a document of its own, so undo never crosses from
+   * one draft into another. Returns whether it is one that was kept, with its
+   * caret and scroll. One whose text has changed since, from another tab or a
+   * backup, is not: its history would undo to a text that is gone.
+   */
+  function swapTo(editor: CodeMirrorEditor, next: string, id: string): boolean {
+    // Marks belong to the document being left.
+    current?.clear();
+    current = null;
+    if (caretLine) editor.removeLineClass(caretLine as never, 'gutter', 'is-current');
+    caretLine = null;
+
+    const kept = docs.get(id);
+    docs.delete(id);
+    const same = kept?.getValue() === next;
+    const left = editor.swapDoc(same ? kept! : new newDoc!(next, MARKDOWN_MODE));
+    if (shown !== undefined) docs.set(shown, left);
+    if (docs.size > KEPT_DOCS) docs.delete(docs.keys().next().value!);
+    shown = id;
+    // The colouring mode comes with the document.
+    frontMatter = editor.getOption('mode') === FRONT_MATTER_MODE;
+    matchFrontMatter();
+    markCaretLine();
+    return same;
   }
 
   const clamp = (caret: number) => Math.min(Math.max(caret, 0), text.length);
@@ -431,6 +457,7 @@ export function createEditor(
       addAppShortcuts(host);
       if (cm === editor) return;
       cm = editor;
+      newDoc = context.codemirror.Doc;
       frontMatter = false;
       matchFrontMatter();
       // `setValue` drops the cursor at 0,0 and fires `cursorActivity` before
@@ -442,7 +469,6 @@ export function createEditor(
         if (loading) return;
         for (const handler of caretHandlers) handler(caretNow());
       });
-      editor.on('inputRead', foldRepeatedMarker);
       editor.on('focus', () => {
         if (loading) return;
         for (const handler of focusHandlers) handler();
@@ -739,23 +765,27 @@ export function createEditor(
   host.addEventListener('click', queueMark);
 
   return {
-    setText(next, caret) {
+    setText(next, caret, id) {
       loading = true;
       text = next;
+      let kept = false;
+      if (cm && id !== undefined && shown !== undefined && id !== shown) {
+        kept = swapTo(cm, next, id);
+      } else shown = id ?? shown;
       // CodeMirror first and synchronously, so the caret below lands on the
       // text it was measured against; the prop then follows to stay in sync.
       // That `setValue` echoes back through `change` in this same task, which
       // is what `loading` is there to swallow; the microtask covers the other
       // path, where the value reaches CodeMirror through Svelte's own flush.
       // `setValue` is an edit like any other to CodeMirror's history, so
-      // without the clear an undo right after switching drafts would bring
-      // the previous draft's text back into this one — and save it there.
+      // without the clear an undo right after another tab or a restore
+      // rewrote this draft would bring the older text back, and save it.
       if (cm && cm.getValue() !== next) {
         cm.setValue(next);
         cm.clearHistory();
       }
       component.$set({ value: next });
-      if (caret !== undefined) placeCaret(caret);
+      if (caret !== undefined && !kept) placeCaret(caret);
       queueMicrotask(() => {
         loading = false;
       });

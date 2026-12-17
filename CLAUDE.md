@@ -35,6 +35,11 @@ only place that decides how markdown renders. `src/app/syntax.ts` is the only
 place that reads markdown by hand, outside the parse: a line's lead (quote,
 indent, list marker, task box, heading) and front matter, for the toolbar, list
 continuation, task boxes, titles and the editor's YAML colouring.
+`src/app/emphasis.ts` pairs the inline marks on a line, for the toolbar alone.
+
+Each draft shown gets a CodeMirror document of its own (`swapTo` in
+`editor.ts`), which holds its undo history and scroll while the page is open.
+What is typed is never rewritten.
 
 The app owns the view state: `data-mode` is `write`, `split` or `read`. Focus
 is independent of it: `data-focus` on the shell, in any view.

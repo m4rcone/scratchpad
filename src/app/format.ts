@@ -15,6 +15,8 @@
  * - Wrapping a selection across lines wraps each line, past its list marker,
  *   quote or heading, and a second click unwraps them; one pair of `**`
  *   around a line break renders as nothing.
+ * - Bold, italic, strikethrough and code come off from anywhere inside them,
+ *   and are told apart: italic on `**bold**` makes it both (`emphasis.ts`).
  * - Wrapping where there is no word writes a placeholder to type over: a bare
  *   `~~~~` or `$$` would open a block that swallows the rest of the draft.
  * - The line buttons toggle and convert: a list item clicked as a list loses
@@ -29,6 +31,7 @@
  */
 import type { Editor as CodeMirrorEditor } from 'codemirror';
 import type CodeMirror from 'codemirror';
+import { pairAround, pairsOf } from './emphasis.ts';
 import { strings } from './strings.ts';
 import { isBullet, isNumber, parseLine, readFence } from './syntax.ts';
 import type { LineParts } from './syntax.ts';
@@ -73,20 +76,10 @@ export function trimLineBreak(lines: string[], span: Span): Span {
   return { from, to: { line, ch: (lines[line] ?? '').length } };
 }
 
-function textOf(lines: string[], { from, to }: Span): string {
-  if (from.line === to.line) return (lines[from.line] ?? '').slice(from.ch, to.ch);
-  const middle = lines.slice(from.line + 1, to.line);
-  return [
-    (lines[from.line] ?? '').slice(from.ch),
-    ...middle,
-    (lines[to.line] ?? '').slice(0, to.ch),
-  ].join('\n');
-}
-
 /**
  * Where `open` and `close` sit around the part of `line` from `start` to
- * `end`, each just inside it or just outside: the offsets of the first
- * marker's start and the last one's end. `null` when either is missing.
+ * `end`: the offsets of the first marker's start and the last one's end.
+ * `null` when it is not wrapped in them.
  */
 function markersAround(
   line: string,
@@ -95,6 +88,13 @@ function markersAround(
   open: string,
   close: string,
 ): [number, number] | null {
+  const pairs = open === close ? pairsOf(line, open) : null;
+  if (pairs) {
+    const pair = pairAround(pairs, start, end);
+    return pair && [pair.from, pair.to];
+  }
+  // Other markers, a link's or a formula's, are looked for beside the span:
+  // each just inside it or just outside.
   const outer = line.startsWith(open, start)
     ? start
     : start >= open.length && line.startsWith(open, start - open.length)
@@ -112,10 +112,42 @@ function markersAround(
   return [outer, inner];
 }
 
+/** A span of one line without the spaces at its ends. */
+function trimSpaces(line: string, start: number, end: number): [number, number] {
+  const text = line.slice(start, end);
+  const from = start + (text.length - text.trimStart().length);
+  return [from, from + text.trim().length];
+}
+
+/**
+ * What wrapping `start`–`end` of `line` replaces, and with what. Stretches
+ * already marked the same way that the span touches are taken in whole and
+ * lose their own markers: `**one two** three` made bold from `two` on is one
+ * bold stretch, not two crossed ones.
+ */
+function wrapPart(line: string, start: number, end: number, open: string, close: string) {
+  const touched = ((open === close && pairsOf(line, open)) || []).filter(
+    (pair) => pair.from < end && pair.to > start,
+  );
+  const from = Math.min(start, ...touched.map((pair) => pair.from));
+  const to = Math.max(end, ...touched.map((pair) => pair.to));
+  const marks = new Set(
+    touched.flatMap((pair) =>
+      [...open].flatMap((_, i) => [pair.from + i, pair.to - open.length + i]),
+    ),
+  );
+  const text = [...Array(to - from).keys()]
+    .filter((i) => !marks.has(from + i))
+    .map((i) => line[from + i])
+    .join('');
+  return { from, to, text };
+}
+
 /**
  * Wraps a span in `open` and `close`: the word under the caret, a selection,
- * or each line of a selection across lines. `caret` is where the caret was
- * when the span is the word found around it.
+ * or each line of a selection across lines; or takes the markers off when the
+ * span is inside them. `caret` is where the caret was when the span is the
+ * word found around it.
  */
 export function wrapSpan(
   lines: string[],
@@ -123,46 +155,56 @@ export function wrapSpan(
   open: string,
   close: string,
   placeholder: string,
-  caret: Pos = span.from,
+  caret: Pos | null = null,
 ): Edit | null {
   const { from, to } = trimLineBreak(lines, span);
-  const text = textOf(lines, { from, to });
-
-  // Nothing to wrap: a placeholder, selected to be typed over. Markers with
-  // nothing between them are a block of their own on an empty line — `~~~~`
-  // a code fence, `$$` a formula, `****` a rule — down to the end of the draft.
-  if (!text.trim()) {
-    return {
-      from: caret,
-      to: caret,
-      text: open + placeholder + close,
-      anchor: open.length,
-      head: open.length + placeholder.length,
-    };
-  }
 
   if (from.line === to.line) {
     const line = lines[from.line] ?? '';
-    // Already wrapped: the markers come off, as ByteMD's own did.
-    if (
-      from.ch >= open.length &&
-      line.slice(from.ch - open.length, from.ch) === open &&
-      line.slice(to.ch, to.ch + close.length) === close
-    ) {
+    const at = (ch: number) => ({ line: from.line, ch });
+    // Emphasis cannot start or end at a space: `**one **` is not bold.
+    const [start, end] = trimSpaces(line, from.ch, to.ch);
+
+    const around = caret
+      ? markersAround(line, caret.ch, caret.ch, open, close)
+      : start < end
+        ? markersAround(line, start, end, open, close)
+        : null;
+    if (around) {
+      const text = line.slice(around[0] + open.length, around[1] - close.length);
+      // What was selected stays selected; a caret stays where it was.
+      const within = (ch: number) =>
+        Math.min(Math.max(ch - around[0] - open.length, 0), text.length);
       return {
-        from: { line: from.line, ch: from.ch - open.length },
-        to: { line: from.line, ch: to.ch + close.length },
+        from: at(around[0]),
+        to: at(around[1]),
         text,
-        anchor: 0,
-        head: text.length,
+        anchor: within(caret ? caret.ch : start),
+        head: within(caret ? caret.ch : end),
       };
     }
+
+    // Nothing to wrap: a placeholder, selected to be typed over. Markers with
+    // nothing between them are a block of their own on an empty line — `~~~~`
+    // a code fence, `$$` a formula, `****` a rule — down to the end of the
+    // draft. The "word" beside a caret can be a run of markers or dots, too.
+    if (start === end || (caret && !/[\p{L}\p{N}]/u.test(line.slice(start, end)))) {
+      return {
+        from: caret ?? from,
+        to: caret ?? from,
+        text: open + placeholder + close,
+        anchor: open.length,
+        head: open.length + placeholder.length,
+      };
+    }
+
+    const part = wrapPart(line, start, end, open, close);
     return {
-      from,
-      to,
-      text: open + text + close,
+      from: at(part.from),
+      to: at(part.to),
+      text: open + part.text + close,
       anchor: open.length,
-      head: open.length + text.length,
+      head: open.length + part.text.length,
     };
   }
 
@@ -174,16 +216,16 @@ export function wrapSpan(
     const line = lines[i] ?? '';
     const lead = line.length - parseLine(line).body.length;
     const start = Math.max(i === from.line ? from.ch : 0, lead);
-    const end = i === to.line ? to.ch : line.length;
-    segments.push({ line, start, end });
+    const end = Math.max(start, i === to.line ? to.ch : line.length);
+    const trimmed = trimSpaces(line, start, end);
+    segments.push({ line, start: trimmed[0], end: trimmed[1] });
   }
-  const filled = segments.filter(({ line, start, end }) => line.slice(start, end).trim());
+  const filled = segments.filter(({ start, end }) => start < end);
   if (!filled.length) return null;
 
-  // Every line already wrapped — the markers inside the selection, as the
-  // wrap below leaves it, or just outside — and the markers come off.
-  // Otherwise the lines not wrapped yet are, and the others are left as
-  // they are, not wrapped twice.
+  // Every line already wrapped, and the markers come off. Otherwise the lines
+  // not wrapped yet are, and the others are left as they are, not wrapped
+  // twice.
   const around = filled.map((s) => markersAround(s.line, s.start, s.end, open, close));
   const unwrap = around.every(Boolean);
 
@@ -208,10 +250,10 @@ export function wrapSpan(
       head = offset + inner - close.length;
       out.push(line);
     } else {
-      const text = line.slice(start, end);
-      if (anchor < 0) anchor = offset + start + open.length;
-      head = offset + start + open.length + text.length;
-      out.push(line.slice(0, start) + open + text + close + line.slice(end));
+      const part = wrapPart(line, start, end, open, close);
+      if (anchor < 0) anchor = offset + part.from + open.length;
+      head = offset + part.from + open.length + part.text.length;
+      out.push(line.slice(0, part.from) + open + part.text + close + line.slice(part.to));
     }
     offset += out[out.length - 1]!.length + 1;
   }
