@@ -69,6 +69,57 @@ test('where there is no word, a placeholder is written and selected', () => {
   });
 });
 
+test('italic on bold makes it both, and each comes off alone', () => {
+  assert.deepEqual(wrap('**bold**', span(0, 2, 0, 6), '*'), {
+    text: '***bold***',
+    selected: 'bold',
+  });
+  assert.equal(wrap('*word*', span(0, 1, 0, 5), '**').text, '***word***');
+  assert.equal(wrap('***both***', span(0, 3, 0, 7), '*').text, '**both**');
+  assert.equal(wrap('***both***', span(0, 3, 0, 7), '**').text, '*both*');
+});
+
+test('a mark comes off from anywhere inside it', () => {
+  // The caret in one word of a bold phrase: the phrase, not the word.
+  assert.deepEqual(
+    wrap('**two words**', span(0, 2, 0, 5), '**', '**', { line: 0, ch: 4 }),
+    { text: 'two words', selected: '' },
+  );
+  assert.equal(
+    wrap('~~two words~~', span(0, 2, 0, 5), '~~', '~~', { line: 0, ch: 4 }).text,
+    'two words',
+  );
+  // The markers selected with the text.
+  assert.deepEqual(wrap('a **bold** b', span(0, 2, 0, 10), '**'), {
+    text: 'a bold b',
+    selected: 'bold',
+  });
+  assert.equal(wrap('`code`', span(0, 0, 0, 6), '`').text, 'code');
+});
+
+test("the spaces at a selection's ends stay outside the mark", () => {
+  assert.deepEqual(wrap('one two', span(0, 0, 0, 4), '**'), {
+    text: '**one** two',
+    selected: 'one',
+  });
+  assert.equal(wrap('one \ntwo', span(0, 0, 1, 3), '**').text, '**one** \n**two**');
+});
+
+test('a selection that crosses a marked stretch takes it in whole', () => {
+  assert.equal(wrap('a **b** c', span(0, 0, 0, 9), '**').text, '**a b c**');
+  assert.equal(
+    wrap('**one two** three', span(0, 6, 0, 17), '**').text,
+    '**one two three**',
+  );
+});
+
+test('a caret beside a mark writes a placeholder, not markers around markers', () => {
+  assert.equal(
+    wrap('**bold**', span(0, 6, 0, 8), '**', '**', { line: 0, ch: 8 }).text,
+    '**bold****bold text**',
+  );
+});
+
 test('a selection across lines wraps each line past its lead', () => {
   assert.deepEqual(wrap('line one\nline two', span(0, 0, 1, 8), '**'), {
     text: '**line one**\n**line two**',

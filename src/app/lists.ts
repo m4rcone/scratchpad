@@ -1,39 +1,12 @@
 /**
- * Two corrections to how lists continue as they are typed. CodeMirror's
- * markdown addon writes the next item's marker on enter; these cover what it
- * leaves to the writer.
+ * One correction to how lists continue as they are typed. CodeMirror's
+ * markdown addon writes the next item's marker on enter; this covers what it
+ * leaves to the writer. What is typed is never rewritten.
  *
- * Both are pure, over the lines of text; `editor.ts` calls them, and only on
- * lines CodeMirror has already read as a list, so a code block is left alone.
+ * It is pure, over the lines of text; `editor.ts` calls it, and only on lines
+ * CodeMirror has already read as a list, so a code block is left alone.
  */
-import { isBullet, isNumber, parseLine, readBox } from './syntax.ts';
-
-/**
- * The marker typed again by habit right after enter had written it — `- - `,
- * `2. 1. `, `- [ ] [ ] ` — folded back into one, as the line it should be.
- * `null` when the line is anything else. A typed task box wins over the one
- * enter wrote, since `[x]` there was meant.
- */
-export function collapseRepeatedMarker(line: string): string | null {
-  // Only right after the space that follows the second one: `- -` may still
-  // become `- --flag`.
-  if (!line.endsWith(' ')) return null;
-  const p = parseLine(line);
-  const lead = p.quote + p.indent;
-  const again = parseLine(p.rest);
-  const bare = again.box === null && again.rest === '';
-  if (isBullet(p.marker) && isBullet(again.marker) && bare) {
-    return `${lead}${p.marker} ${p.box === null ? '' : `[${p.box}] `}`;
-  }
-  const typed = readBox(p.rest);
-  if (isBullet(p.marker) && p.box !== null && typed?.rest === '') {
-    return `${lead}${p.marker} [${typed.box}] `;
-  }
-  if (isNumber(p.marker) && p.box === null && isNumber(again.marker) && bare) {
-    return `${lead}${p.marker} `;
-  }
-  return null;
-}
+import { parseLine } from './syntax.ts';
 
 /**
  * Enter on an empty item of a nested list: the item steps out one level, to

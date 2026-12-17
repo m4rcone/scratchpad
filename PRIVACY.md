@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 2026-10-15_
+_Last updated: 2026-12-16_
 
 Scratchpad is a Chrome extension that keeps markdown drafts on your computer.
 
@@ -16,7 +16,7 @@ Everything stays in your Chrome profile:
 
 - **Drafts** in the extension's IndexedDB.
 - **Preferences** in `chrome.storage.local`: theme, line numbers, reading
-  typeface, focus width, the open draft, the date of the last backup and
+  typeface, focus width, the view, the open draft, the date of the last backup and
   whether an update's notes have been seen.
 - **A copy of the draft being edited** in `localStorage`, so the last
   keystroke survives a tab closed mid-save. It is cleared on the next open.

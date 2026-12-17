@@ -170,6 +170,8 @@ export function createStore(
    */
   const dirty = new Map<string, Pending>();
   let revision = 0;
+  /** A view was picked in this tab, so the remembered one is out of date. */
+  let modeChosen = false;
   let statusTimer: number | undefined;
   /**
    * The draft the last delete took, and the empty one created in its place
@@ -256,6 +258,9 @@ export function createStore(
     saveTimer = undefined;
     let failed = false;
     for (const [id, entry] of [...dirty]) {
+      // Deleted while the writes before it were in flight: writing it now
+      // would put it back on the disk.
+      if (!dirty.has(id)) continue;
       try {
         await drafts.put(entry.draft);
       } catch {
@@ -378,9 +383,11 @@ export function createStore(
     state.whatsNew = null;
   }
 
-  /** A draft taken up — opened or created: every panel closes onto its text. */
-  function toWriting() {
-    state.mode = 'write';
+  /**
+   * A draft taken up — opened or created: every panel closes onto its text,
+   * in the view that was on.
+   */
+  function toText() {
     state.searchOpen = false;
     closeSettings();
     state.railOpen = false;
@@ -493,6 +500,8 @@ export function createStore(
       mirror();
 
       if (saved.theme) state.theme = saved.theme;
+      // Unless a view was already picked while the disk was answering.
+      if (saved.mode && !modeChosen) state.mode = saved.mode;
       if (saved.readingFont) state.readingFont = saved.readingFont;
       if (saved.lineNumbers !== undefined) state.lineNumbers = saved.lineNumbers;
       if (saved.focusWidth !== undefined) state.focusWidth = saved.focusWidth;
@@ -600,7 +609,7 @@ export function createStore(
       // it closes search and leaves preview. Returning early skipped that.
       const same = state.activeId === id;
       state.activeId = id;
-      toWriting();
+      toText();
       if (!same) void prefs.write({ activeId: id });
       notify();
     },
@@ -619,7 +628,9 @@ export function createStore(
       }
       state.drafts.unshift(draft);
       state.activeId = draft.id;
-      toWriting();
+      toText();
+      // A blank page has nothing to read.
+      if (state.mode === 'read' && !text) state.mode = 'write';
       void prefs.write({ activeId: draft.id });
       scheduleSave(draft);
       notify();
@@ -747,6 +758,9 @@ export function createStore(
     setMode(mode: Mode) {
       if (state.mode === mode) return;
       state.mode = mode;
+      modeChosen = true;
+      // Reading is for now: the next tab opens ready to type.
+      if (mode !== 'read') void prefs.write({ mode });
       // Reading has no source to search; Chrome's own find covers the page.
       if (mode === 'read') state.findOpen = false;
       notify();

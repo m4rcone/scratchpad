@@ -169,7 +169,7 @@ function paint(state: State): void {
   // keystroke would fight the caret and wipe CodeMirror's undo history.
   let reset = false;
   if (active && (switched || state.replaced !== lastReplaced)) {
-    editor.setText(active.text, active.caret);
+    editor.setText(active.text, active.caret, active.id);
     lastRenderedId = active.id;
     reset = true;
   }
@@ -1098,7 +1098,7 @@ const booted = store
   .load(() => editor.getText())
   .then((active) => {
     if (active) {
-      editor.setText(active.text, active.caret);
+      editor.setText(active.text, active.caret, active.id);
       lastRenderedId = active.id;
     }
     paint(store.state);

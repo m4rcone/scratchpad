@@ -5,6 +5,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [1.7.2] — 2026-12-16
+
+### Changed
+
+- The view stays on when another draft is opened, and write or split is
+  remembered the next time Scratchpad opens. Reading is not: a tab opens ready
+  to type. Opening a draft used to go back to write.
+- Each draft keeps its undo history and its scroll while the page is open.
+  Switching drafts used to lose both.
+- A list marker typed twice is left as typed. Folding `- - ` into one marker
+  made the rules `* * *` and `- - -`, and a list inside a list item,
+  impossible to type.
+
+### Fixed
+
+- Italic on a bold word took half of the bold away (`**word**` became
+  `*word*`). It now makes it both, and each comes off on its own.
+- Bold, italic, strikethrough and code come off from anywhere inside them. The
+  button used with the caret inside `**two words**` wrote
+  `****two** words**`.
+- A selection with its markers in it is unwrapped instead of wrapped twice, one
+  with a space at its end keeps the space outside the markers, and one that
+  crosses bold text becomes a single bold stretch.
+- A draft deleted while another one was still being saved could come back on
+  the next open.
+
+### Security
+
+- Updated the bundled DOMPurify, used by mermaid, and the build tools.
+
 ## [1.7.1] — 2026-11-12
 
 ### Fixed
@@ -321,7 +351,8 @@ First release.
 - A content security policy that allows nothing outside the package: no network
   requests, and remote images in drafts are not loaded.
 
-[unreleased]: https://github.com/m4rcone/scratchpad/compare/v1.7.1...HEAD
+[unreleased]: https://github.com/m4rcone/scratchpad/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/m4rcone/scratchpad/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/m4rcone/scratchpad/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/m4rcone/scratchpad/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/m4rcone/scratchpad/compare/v1.5.0...v1.6.0
