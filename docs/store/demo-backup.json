@@ -1,0 +1,72 @@
+{
+  "app": "scratchpad",
+  "kind": "backup",
+  "version": 1,
+  "createdAt": 1792092600000,
+  "drafts": [
+    {
+      "id": "dprompt",
+      "text": "# Prompt: make the parser streaming\n\nYou are working in `src/events/parser.ts`. The parser reads the whole payload before emitting anything, and **large exports time out**.\n\n## What to change\n\n- Emit each event as soon as its closing brace is read\n- Keep the public signature: `parse(input): AsyncIterable<Event>`\n- No new dependency\n\n```ts\nexport async function* parse(input) {\n  for await (const chunk of input) {\n    yield* drain(buffer.push(chunk));\n  }\n}\n```\n\n## Done when\n\n- [x] the 40 MB fixture parses under 200 ms\n- [ ] memory stays flat while it runs\n- [ ] `npm test` passes without retries\n",
+      "createdAt": 1792087860000,
+      "updatedAt": 1792091460000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dretry",
+      "text": "# Retry flow for the webhook queue\n\nFailures back off exponentially, capped at an hour:\n\n$$\nt_n = \\min\\left(2^n \\cdot 500\\,\\text{ms},\\ 3600\\,\\text{s}\\right)\n$$\n\n```mermaid\nflowchart LR\n  A[webhook] --> B{2xx?}\n  B -- yes --> C[ack]\n  B -- no --> D[retry queue]\n  D -- backoff --> A\n  D -- 8 attempts --> E[dead letter]\n```\n\n| attempt | wait  |\n| ------- | ----- |\n| 1       | 1 s   |\n| 4       | 8 s   |\n| 8       | 2 min |\n",
+      "createdAt": 1792086480000,
+      "updatedAt": 1792090080000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dreview",
+      "text": "# Code review notes: auth middleware\n\nThe middleware reads the session cookie on every request, then asks the database whether the session is still valid. That second step is the one worth questioning: a valid signature already tells us the cookie was issued by us, and the expiry is inside it.\n\nWhat the database adds is revocation. If a user signs out on another device, or an admin locks the account, the cookie keeps working until it expires unless something checks.\n\nA short-lived cache in front of that lookup keeps revocation within a minute and takes the query off the hot path. Thirty seconds is a reasonable start; it can be tuned once the dashboards show how often sessions are actually revoked.\n\nTwo smaller things:\n\n- The error for an expired session says *invalid*, which sends people to support instead of the sign-in page.\n- `requireRole` re-reads the user record that `requireSession` just loaded. Pass it along on the request instead.\n",
+      "createdAt": 1792077180000,
+      "updatedAt": 1792080780000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dstandup",
+      "text": "# Standup\n\n**Yesterday:** finished the streaming parser spike; the 40 MB fixture is down from 3.1 s to 180 ms.\n\n**Today:** memory profile, then open the PR.\n\n**Blocked:** nothing.\n",
+      "createdAt": 1792069980000,
+      "updatedAt": 1792073580000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dquery",
+      "text": "# Slow query on /orders\n\n```sql\nEXPLAIN ANALYZE\nSELECT * FROM orders\nWHERE customer_id = $1\nORDER BY created_at DESC\nLIMIT 50;\n```\n\nSequential scan on 4.2M rows. Add `(customer_id, created_at DESC)` and check again.\n",
+      "createdAt": 1792006800000,
+      "updatedAt": 1792010400000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "drelease",
+      "text": "# Release checklist\n\n- [x] version in `package.json` and the manifest\n- [x] changelog entry\n- [ ] build, load unpacked, smoke test\n- [ ] upload the zip\n",
+      "createdAt": 1791979500000,
+      "updatedAt": 1791983100000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dcli",
+      "text": "# Ideas for the CLI\n\n- `--watch` that re-runs only the changed files\n- JSON output for CI\n- A `doctor` command that checks the config\n",
+      "createdAt": 1791545400000,
+      "updatedAt": 1791549000000,
+      "schemaVersion": 1,
+      "caret": 0
+    },
+    {
+      "id": "dregex",
+      "text": "# Regex that finally worked\n\n```js\n/^(?<key>[\\w.-]+)\\s*=\\s*(?<value>\"[^\"]*\"|[^#\\s]*)/\n```\n\nNamed groups, quoted values with spaces, comments after `#` ignored.\n",
+      "createdAt": 1791318120000,
+      "updatedAt": 1791321720000,
+      "schemaVersion": 1,
+      "caret": 0
+    }
+  ]
+}

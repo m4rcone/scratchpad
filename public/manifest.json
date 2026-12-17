@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Scratchpad",
+  "name": "Scratchpad: Markdown notes",
   "short_name": "Scratchpad",
-  "version": "1.7.2",
-  "description": "A markdown scratchpad one click away on the toolbar. No account, no network, data stays on your machine.",
+  "version": "2.0.0",
+  "description": "Markdown notes and prompts, one click away. In a tab or beside any page. No account, no network: it all stays on your machine.",
   "homepage_url": "https://github.com/m4rcone/scratchpad",
   "minimum_chrome_version": "120",
-  "permissions": ["storage"],
+  "permissions": ["storage", "sidePanel"],
   "action": {
     "default_title": "Open Scratchpad",
     "default_icon": {
@@ -14,12 +14,21 @@
       "32": "icons/32.png"
     }
   },
+  "side_panel": {
+    "default_path": "pad/index.html?panel"
+  },
   "commands": {
     "_execute_action": {
       "suggested_key": {
         "default": "Alt+Shift+S"
       },
-      "description": "Open Scratchpad"
+      "description": "Open Scratchpad in a tab"
+    },
+    "open-side-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Open Scratchpad in the side panel"
     }
   },
   "background": {

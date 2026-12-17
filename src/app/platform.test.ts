@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatChord, shortcutKey } from './platform.ts';
 
-test("ByteMD's chords read like the app's own on a Mac", () => {
+test("CodeMirror's chords read like the app's own on a Mac", () => {
   assert.equal(formatChord('Cmd-B', true), '⌘B');
   assert.equal(formatChord('Cmd-Shift-C', true), '⌘⇧C');
   assert.equal(formatChord('Cmd-Alt-K', true), '⌘⌥K');
@@ -15,7 +15,8 @@ test('modifiers come in one order, whatever order they were written in', () => {
 
 test('and elsewhere, with plus signs', () => {
   assert.equal(formatChord('Ctrl-Shift-C', false), 'Ctrl+Shift+C');
-  assert.equal(formatChord('Mod-B', false), 'Ctrl+B');
+  assert.equal(formatChord('Mod-b', false), 'Ctrl+B');
+  assert.equal(formatChord('Shift-Mod-k', true), '⌘⇧K');
 });
 
 test('a chord ending in a dash keeps it as the key', () => {

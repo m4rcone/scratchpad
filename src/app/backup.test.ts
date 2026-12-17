@@ -10,6 +10,7 @@ import {
   writeBackup,
 } from './backup.ts';
 import type { Draft } from '../storage/types.ts';
+import { strings } from './strings.ts';
 
 const draft = (over: Partial<Draft>): Draft => ({
   id: 'x',
@@ -28,8 +29,8 @@ test('the backup line shows the date of the last one, never a warning', () => {
     month: 'short',
     year: 'numeric',
   });
-  assert.equal(backupLabel(at, drafts), `last backup ${date}`);
-  assert.equal(backupLabel(null, drafts), 'no backup yet');
+  assert.equal(backupLabel(at, drafts), `Last backup ${date}`);
+  assert.equal(backupLabel(null, drafts), strings.backupNever);
   assert.equal(backupLabel(null, [draft({ text: '  ' })]), null, 'nothing to back up');
 });
 

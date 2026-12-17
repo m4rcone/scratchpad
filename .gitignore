@@ -3,7 +3,8 @@ dist/
 *.local
 .DS_Store
 
-docs/
+# The bare app, as `npm run screenshots` frames it for the store.
+docs/store/shot-*.png
 
 # Produced by `npm run package`, and by the release workflow when a `v*` tag is
 # packed.
@@ -11,3 +12,6 @@ scratchpad.zip
 scratchpad-v*.zip
 # A packed build unzipped in place, to load unpacked and try.
 /scratchpad/
+# What Chrome's "Pack extension" leaves here. The .pem is a private key.
+*.crx
+*.pem

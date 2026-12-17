@@ -1,9 +1,9 @@
 /**
  * Where bold, italic, strikethrough and code already stand on a line, so the
- * toolbar can tell taking a mark off from putting one on. Looking only at the
- * characters beside the selection was not enough: the `*` beside `**bold**`
- * is half of a bold mark, not an italic one, and a caret in the middle of
- * `**two words**` has no mark beside it at all.
+ * format commands can tell taking a mark off from putting one on. Looking only
+ * at the characters beside the selection was not enough: the `*` beside
+ * `**bold**` is half of a bold mark, not an italic one, and a caret in the
+ * middle of `**two words**` has no mark beside it at all.
  *
  * It follows CommonMark's delimiter runs, for one line at a time.
  */

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!--
       `interactive-widget=resizes-content` makes the on-screen keyboard shrink
-      the layout instead of covering the caret and the footer; `viewport-fit`
+      the layout instead of covering the caret and the dock; `viewport-fit`
       lets the page reach under notches, and the CSS pads the safe areas back.
     -->
     <meta
@@ -12,40 +12,80 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <title>Scratchpad</title>
-    <!-- From `public/`, which lands at the extension's root. -->
+    <!-- From `public/`, which lands at the extension's root, as `boot.js` does. -->
     <link rel="icon" href="/icons/32.png" />
     <link rel="stylesheet" href="./pad.css" />
+    <script src="/boot.js" vite-ignore></script>
   </head>
   <body>
     <!--
-      The shell around the editor is static markup, so the rail, the bars and
-      the page's own colours are painted before any module runs. The editing
-      surface itself is ByteMD's and is mounted into `#editor` by `main.ts`.
+      The desk, the list and the sheet are static markup, so the page's own
+      colours and shape are painted before any module runs; `boot.js` has
+      already put the pinned theme and the hidden list on the root.
     -->
-    <div class="shell">
-      <main class="main">
-        <nav class="rail" id="rail" aria-label="drafts"></nav>
+    <div class="shell" id="shell">
+      <nav class="rail" id="rail" aria-label="Drafts"></nav>
+      <div class="rail-veil" id="rail-veil"></div>
 
-        <div class="column">
-          <header class="topbar" id="topbar">
-            <button type="button" class="topbar__action" data-action="rail"></button>
-          </header>
-          <div class="editor" id="editor"></div>
+      <main class="sheet" id="sheet">
+        <header class="bar" id="bar"></header>
+        <div class="panes" id="panes" data-mode="write">
+          <div class="source" id="source"></div>
+          <div
+            class="preview"
+            id="preview"
+            role="region"
+            aria-label="Preview"
+            tabindex="0"
+          ></div>
+          <div class="hints" id="hints" aria-hidden="true" hidden></div>
           <div
             class="find"
             id="find"
             role="search"
-            aria-label="find in this draft"
+            aria-label="Find in this draft"
             hidden
           ></div>
-          <div class="hints" id="hints" aria-hidden="true" hidden></div>
-          <footer class="footer" id="footer"></footer>
         </div>
+        <div class="status" id="status"></div>
+        <aside
+          class="news"
+          id="news"
+          role="dialog"
+          aria-labelledby="news-title"
+          aria-live="polite"
+          hidden
+        ></aside>
+        <nav class="dock" id="dock" aria-label="Actions"></nav>
       </main>
-
-      <section class="search" id="search" hidden aria-label="search drafts"></section>
-      <section class="settings" id="settings" hidden aria-label="settings"></section>
     </div>
+
+    <section
+      class="panel search"
+      id="search"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search drafts"
+      hidden
+    ></section>
+    <section
+      class="panel settings"
+      id="settings"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+      hidden
+    ></section>
+    <section
+      class="panel trash"
+      id="trash"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Recently deleted"
+      hidden
+    ></section>
+    <!-- Over the panels too: some of what it says is about what was done there. -->
+    <div class="notice" id="notice"></div>
 
     <script type="module" src="./main.ts"></script>
   </body>

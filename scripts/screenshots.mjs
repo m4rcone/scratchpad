@@ -6,8 +6,8 @@
  * The page runs as a plain web page, not as the extension — branded Chrome
  * no longer loads unpacked extensions from the command line — so preferences
  * fall back to localStorage, as they do under `npm run dev`. The drafts come
- * from `docs/store/demo-backup.json`, moved to today so the rail groups them
- * the same way every time.
+ * from `docs/store/demo-backup.json`, moved to today, and the page's clock
+ * stands at the same hour, so the list reads the same whenever it is run.
  *
  *   npm run build && node scripts/screenshots.mjs
  *
@@ -40,42 +40,63 @@ const CHROME =
   }[process.platform] ??
   'google-chrome';
 
-/** What each image shows: the open draft, the preferences, then the keys. */
+const WIDE = [1136, 710];
+
+/** What the page takes for now: today, a few minutes after the newest draft. */
+const CLOCK = `{
+  const Real = Date;
+  const ahead = new Real().setHours(16, 20, 0, 0) - Real.now();
+  globalThis.Date = class extends Real {
+    constructor(...args) {
+      if (args.length) super(...args);
+      else super(Real.now() + ahead);
+    }
+    static now() {
+      return Real.now() + ahead;
+    }
+  };
+}`;
+
+/** What each shot shows: the open draft, the preferences, then the keys. */
 const SCENES = [
   {
-    file: 'screenshot-1-split-dark.png',
+    file: 'shot-split.png',
     draft: 'dprompt',
-    prefs: { theme: 'dark', lineNumbers: true },
-    keys: [{ key: '/' }],
+    prefs: { theme: 'dark', mode: 'split' },
+    size: WIDE,
   },
   {
-    file: 'screenshot-2-focus-light.png',
-    draft: 'dreview',
-    prefs: { theme: 'light', focusWidth: 640 },
-    keys: [{ key: 'Enter', shift: true }],
+    file: 'shot-panel.png',
+    draft: 'dprompt',
+    prefs: { theme: 'light' },
+    // Taller than its frame, so the text runs past the edge of the image.
+    size: [426, 760],
   },
   {
-    file: 'screenshot-3-read-light.png',
+    file: 'shot-read.png',
     draft: 'dretry',
-    prefs: { theme: 'light', readingFont: 'serif' },
+    prefs: { theme: 'light' },
     keys: [{ key: 'P', code: 'KeyP', shift: true }],
+    size: WIDE,
   },
   {
-    file: 'screenshot-4-search-dark.png',
+    file: 'shot-search.png',
     draft: 'dprompt',
     prefs: { theme: 'dark' },
     keys: [{ key: 'F', code: 'KeyF', shift: true }],
     search: 'stream',
+    size: WIDE,
   },
+  { file: 'shot-write.png', draft: 'dreview', prefs: { theme: 'light' }, size: WIDE },
 ];
 
-/** Pages drawn in HTML around the screenshots, at the store's exact sizes. */
+/** Pages drawn in HTML around the shots, at the store's exact sizes. */
 const COMPOSED = [
-  {
-    page: 'screenshot-0-banner.html',
-    file: 'screenshot-0-banner.png',
+  ...[1, 2, 3, 4, 5].map((n) => ({
+    page: `scenes.html?${n}`,
+    file: `screenshot-${n}.png`,
     size: [1280, 800],
-  },
+  })),
   { page: 'promo.html', file: 'promo-marquee-1400x560.png', size: [1400, 560] },
   { page: 'promo.html?small', file: 'promo-small-440x280.png', size: [440, 280] },
 ];
@@ -188,11 +209,11 @@ async function evaluate(cdp, expression) {
   return result.value;
 }
 
-async function open(cdp, url, [width, height]) {
+async function open(cdp, url, [width, height], scale = 1) {
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
-    deviceScaleFactor: 1,
+    deviceScaleFactor: scale,
     mobile: false,
   });
   const loaded = cdp.until('Page.loadEventFired');
@@ -257,6 +278,7 @@ async function main() {
   const cdp = await connect(browser.url);
   try {
     await cdp.send('Page.enable');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
     const app = `${origin}/pad/index.html`;
     await open(cdp, app, [1280, 800]);
     const drafts = demoDrafts();
@@ -268,13 +290,13 @@ async function main() {
         cdp,
         `localStorage.setItem('${PREFS_KEY}', ${JSON.stringify(JSON.stringify(prefs))})`,
       );
-      await open(cdp, app, [1280, 800]);
+      await open(cdp, app, scene.size, 2);
       await settle(
         cdp,
-        `document.querySelectorAll('.rail [data-id]').length >= ${drafts.length} && !!document.querySelector('.CodeMirror')`,
+        `document.querySelectorAll('.rail [data-id]').length >= ${drafts.length} && !!document.querySelector('.cm-line')`,
         'the drafts',
       );
-      for (const key of scene.keys) await evaluate(cdp, press(key));
+      for (const key of scene.keys ?? []) await evaluate(cdp, press(key));
       if (scene.search) {
         await settle(cdp, `!!document.querySelector('.search__input')`, 'search');
         await evaluate(
@@ -299,10 +321,7 @@ async function main() {
       await sleep(300);
       await capture(cdp, join(STORE, file));
     }
-    copyFileSync(
-      join(STORE, 'screenshot-0-banner.png'),
-      join(ROOT, '.github', 'banner.png'),
-    );
+    copyFileSync(join(STORE, 'screenshot-1.png'), join(ROOT, '.github', 'banner.png'));
     console.log('wrote .github/banner.png');
   } finally {
     cdp.close();

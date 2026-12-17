@@ -4,14 +4,10 @@
  * count inside the field, a match-case toggle, previous and next, and the
  * replace row folded away behind a toggle until it is wanted.
  *
- * Chrome's own find cannot do this: CodeMirror draws only the lines near the
+ * Chrome's own find cannot do this: the editor draws only the lines near the
  * screen, so a word further down is simply not in the page to be found. The
- * search runs over the text instead, CodeMirror tints what is on screen, and
- * the bar keeps the count.
- *
- * The bar answers `⌘F`, which CodeMirror binds to a `find` command that is
- * never defined here, so the chord bubbles up to the page. Loading
- * CodeMirror's search addon would define it, and take the chord away.
+ * search runs over the text instead, the editor tints what is on screen
+ * (`find-marks.ts`), and the bar keeps the count.
  */
 import type { Editor } from './editor.ts';
 import { strings } from './strings.ts';
@@ -104,7 +100,7 @@ export interface Find {
   refresh(): void;
 }
 
-/** Drawn on the toolbar's 48-unit grid, like the other icons the app adds. */
+/** On a 48-unit grid. */
 const icon = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 48 48" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const CHEVRON = icon('<path d="M18 12l12 12-12 12"/>');
@@ -139,8 +135,8 @@ export function createFind(
           <input class="find__input" data-field="replacement" type="text" spellcheck="false" autocomplete="off"
                  placeholder="${strings.replacePlaceholder}" aria-label="${strings.replacePlaceholder}" />
         </label>
-        <button type="button" class="find__button" data-action="replace">${strings.replaceOne}</button>
-        <button type="button" class="find__button" data-action="replace-all">${strings.replaceAll}</button>
+        <button type="button" class="button find__button" data-action="replace">${strings.replaceOne}</button>
+        <button type="button" class="button find__button" data-action="replace-all">${strings.replaceAll}</button>
       </div>
     </div>`;
 

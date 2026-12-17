@@ -9,15 +9,11 @@ import type {
   DraftSync,
   PrefsStore,
   ReadingFont,
+  SharedPrefs,
   ThemeChoice,
 } from '../storage/types.ts';
-import {
-  hasNewerName,
-  hasNewerText,
-  mergeDraft,
-  renamedLater,
-} from '../storage/merge.ts';
-import { cleanName, newDraft, titleOf } from './model.ts';
+import { hasNewerMarks, hasNewerText, marksLater, mergeDraft } from '../storage/merge.ts';
+import { cleanName, daysLeft, isDraft, newDraft, titleOf } from './model.ts';
 
 /**
  * What the editor pane shows: the source alone, the source with the preview
@@ -27,6 +23,8 @@ export type Mode = 'write' | 'split' | 'read';
 
 export interface State {
   drafts: Draft[];
+  /** Deleted drafts that can still be brought back, the latest first. */
+  trash: Draft[];
   activeId: string | null;
   mode: Mode;
   /**
@@ -47,23 +45,26 @@ export interface State {
   settingsOpen: boolean;
   /** The drafts list, when it is an overlay (narrow screens) rather than a rail. */
   railOpen: boolean;
+  /** The list folded away on a wide window, where it stands beside the text. */
+  railHidden: boolean;
+  /** The "recently deleted" panel. */
+  trashOpen: boolean;
+  spellcheck: boolean;
   /** The draft whose name is being typed in the rail, in place of its title. */
   renaming: string | null;
   query: string;
   cursor: number;
   status: string;
   /**
-   * Whether typed text is still waiting for the disk. The footer says "saved"
+   * Whether typed text is still waiting for the disk. The status says "saved"
    * only once it is false, so the word means what it says.
    */
   saving: boolean;
   /**
-   * The last write was refused. It stays true — the footer keeps saying so —
+   * The last write was refused. It stays true — the status keeps saying so —
    * until a write lands, which the store keeps retrying on its own.
    */
   saveFailed: boolean;
-  /** The delete button was pressed once and waits for a second press. */
-  pendingDelete: boolean;
   /** A draft was just deleted and can still be brought back. */
   deleted: boolean;
   /** When that delete happened, so the undo countdown restarts on each one. */
@@ -73,6 +74,8 @@ export interface State {
    * flagged until it is opened; the About section points at it while open.
    */
   whatsNew: string | null;
+  /** The major version introducing itself over the page, once. */
+  announce: string | null;
   /** When every draft was last backed up; the rail says how long ago. */
   lastBackup: number | null;
   /**
@@ -85,7 +88,7 @@ export interface State {
   /**
    * The disk could not be read at boot. The page still opens, on a draft of
    * its own, so whatever is typed is kept and saved if the disk lets it; the
-   * footer says so until the tab is reloaded.
+   * status says so until the tab is reloaded.
    */
   loadFailed: boolean;
 }
@@ -93,17 +96,21 @@ export interface State {
 const SAVE_DEBOUNCE = 250;
 /** How soon a refused write is tried again, with nothing typed to prompt it. */
 const SAVE_RETRY = 3000;
-/** How long a deleted draft can be brought back from the footer. */
-export const UNDO_WINDOW = 3000;
+/** How long the notice after a delete offers to undo it. */
+export const UNDO_WINDOW = 6000;
+/** How long a deleted draft waits in "recently deleted". */
+export const TRASH_DAYS = 30;
+/** A notice stays long enough to be read: a little longer for each character. */
+const noticeTime = (message: string) => Math.max(1800, message.length * 60);
 /**
  * Synchronous mirror of the drafts being written. IndexedDB writes are async and
  * a tab that closes right after a keystroke may cut one short; localStorage is
  * synchronous, so the last character always survives and boot reconciles it.
  *
- * The value is a list, because more than one draft can be waiting at once. The
- * shape before it was a lone draft, which `readMirror` still accepts: a writer
- * upgrading mid-sentence would otherwise lose exactly the keystroke this key
- * exists to keep.
+ * Each page keeps one of its own, under this name and something of its own
+ * after it: a tab and the side panel closing together would otherwise clear
+ * each other's. The next page to open takes over whatever it finds — including
+ * the one mirror, by this very name, that versions before 2.0 kept.
  */
 const PENDING_KEY = 'scratchpad.pending.v1';
 
@@ -131,10 +138,12 @@ export function createStore(
   theme: ThemeChoice,
   sync: DraftSync = noSync,
 ) {
+  const last = prefs.peek?.() ?? {};
   const state: State = {
     drafts: [],
+    trash: [],
     activeId: null,
-    mode: 'write',
+    mode: last.mode ?? 'write',
     focus: false,
     focusWidth: null,
     theme,
@@ -144,16 +153,19 @@ export function createStore(
     findOpen: false,
     settingsOpen: false,
     railOpen: false,
+    railHidden: last.railHidden ?? false,
+    trashOpen: false,
+    spellcheck: false,
     renaming: null,
     query: '',
     cursor: 0,
     status: '',
     saving: false,
     saveFailed: false,
-    pendingDelete: false,
     deleted: false,
     deletedAt: 0,
     whatsNew: null,
+    announce: null,
     lastBackup: null,
     replaced: 0,
     loaded: false,
@@ -169,9 +181,14 @@ export function createStore(
    * pending write of the draft being left behind — along with its mirror.
    */
   const dirty = new Map<string, Pending>();
+  const ownMirror = `${PENDING_KEY}.${Math.random().toString(36).slice(2)}`;
+  /** What the editor holds before there is a draft to put it in; see `load`. */
+  let typedEarly = () => '';
   let revision = 0;
   /** A view was picked in this tab, so the remembered one is out of date. */
   let modeChosen = false;
+  /** The view reading was entered from, and goes back to. */
+  let beforeRead: Exclude<Mode, 'read'> = 'write';
   let statusTimer: number | undefined;
   /**
    * The draft the last delete took, and the empty one created in its place
@@ -196,11 +213,49 @@ export function createStore(
 
   function sort() {
     state.drafts.sort((a, b) => b.updatedAt - a.updatedAt);
+    state.trash.sort((a, b) => (b.trashAt ?? 0) - (a.trashAt ?? 0));
+  }
+
+  /** A draft by id, deleted or not. */
+  const known = (id: string) =>
+    state.drafts.find((draft) => draft.id === id) ??
+    state.trash.find((draft) => draft.id === id);
+
+  /** Puts a draft in the list its own `trashed` says, and only there. */
+  function place(draft: Draft) {
+    state.drafts = state.drafts.filter((other) => other.id !== draft.id);
+    state.trash = state.trash.filter((other) => other.id !== draft.id);
+    (draft.trashed ? state.trash : state.drafts).push(draft);
+  }
+
+  function setTrashed(draft: Draft, on: boolean) {
+    if (on) draft.trashed = true;
+    else delete draft.trashed;
+    // Never before its last edit, even by a clock gone wrong: the days it has
+    // left are counted from here.
+    draft.trashAt = Math.max(Date.now(), draft.updatedAt, (draft.trashAt ?? 0) + 1);
+    place(draft);
+    sort();
+  }
+
+  /**
+   * Off the disk for good, here and in the other tabs. With the disk away it
+   * stays there, and is back on the next open; no caller can do more.
+   */
+  async function erase(id: string, ifEmpty = false) {
+    if (dirty.delete(id)) mirror();
+    syncSaving();
+    try {
+      await drafts.remove(id);
+    } catch {
+      return;
+    }
+    sync.publish(ifEmpty ? { type: 'remove', id, ifEmpty } : { type: 'remove', id });
   }
 
   /**
    * Text waiting for the disk, not a caret or a scroll position: those save
-   * too, but an arrow key that flipped the footer to "saving" would be noise.
+   * too, but an arrow key that flipped the status to "saving" would be noise.
    * Returns whether it changed, so the async path knows to repaint.
    */
   function syncSaving(): boolean {
@@ -218,39 +273,56 @@ export function createStore(
   }
 
   /**
-   * Rewrites the mirror from what is still pending, which is the only way it
-   * can never be cleared out from under an unsaved keystroke. Caret-only moves
-   * stay out of it — a whole draft written on every arrow key is not worth it —
-   * except under `all`, which is the tab going away for good.
+   * Rewrites this page's mirror from what is still pending, which is the only
+   * way it can never be cleared out from under an unsaved keystroke. Caret-only
+   * moves stay out of it — a whole draft written on every arrow key is not
+   * worth it — except under `all`, which is the tab going away for good.
+   * Returns whether it holds them all.
    */
-  function mirror(all = false) {
+  function mirror(all = false): boolean {
     const pending = [...dirty.values()]
       .filter((entry) => all || entry.mirrored)
       .map((entry) => entry.draft);
     try {
-      if (pending.length) localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-      else localStorage.removeItem(PENDING_KEY);
+      if (pending.length) localStorage.setItem(ownMirror, JSON.stringify(pending));
+      else localStorage.removeItem(ownMirror);
+      return true;
     } catch {
-      /* private mode or full profile: the debounced save still runs */
+      // Private mode or a full profile: the debounced save still runs.
+      return false;
     }
   }
 
-  /** Reads both shapes: the list written now, and the lone draft written before. */
-  function readMirror(): Draft[] {
+  /**
+   * The mirrors other pages left, and the drafts in them: a list, or in the
+   * first versions a lone draft. One that cannot be read holds nothing back.
+   */
+  function leftBehind(): { keys: string[]; drafts: Draft[] } {
+    const keys: string[] = [];
+    const found: Draft[] = [];
     try {
-      const raw = localStorage.getItem(PENDING_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as Draft | Draft[];
-      return Array.isArray(parsed) ? parsed : [parsed];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)!;
+        if (key.startsWith(PENDING_KEY) && key !== ownMirror) keys.push(key);
+      }
     } catch {
-      return [];
+      /* no storage to look in */
     }
+    for (const key of keys) {
+      try {
+        const left = JSON.parse(localStorage.getItem(key)!) as unknown;
+        found.push(...(Array.isArray(left) ? left : [left]).filter(isDraft));
+      } catch {
+        /* not a list of drafts: it goes with the others */
+      }
+    }
+    return { keys, drafts: found };
   }
 
   /**
    * Writes everything that is waiting. A draft stops being pending only once
    * its write has landed: a rejected put keeps both the draft and its mirror,
-   * and the footer says "not saved" until a later flush — the next keystroke,
+   * and the status says "not saved" until a later flush — the next keystroke,
    * or the retry scheduled here — gets it through.
    */
   async function flush() {
@@ -303,15 +375,15 @@ export function createStore(
    * caret and reading position; only its text moves.
    */
   function adopt(incoming: Draft): 'added' | 'updated' | 'kept' {
-    const local = state.drafts.find((draft) => draft.id === incoming.id);
+    const local = known(incoming.id);
     if (!local) {
-      state.drafts.push({ ...incoming });
+      place({ ...incoming });
       return 'added';
     }
-    // The text and the name are weighed apart (`merge.ts`): a rename comes
-    // with the same text, and must still get here.
+    // The text and its marks are weighed apart (`merge.ts`): a rename or a pin
+    // comes with the same text, and must still get here.
     const newerText = hasNewerText(local, incoming);
-    if (!newerText && !hasNewerName(local, incoming)) return 'kept';
+    if (!newerText && !hasNewerMarks(local, incoming)) return 'kept';
     const { caret, scroll } = local;
     const merged = mergeDraft(local, incoming, newerText);
     for (const key of Object.keys(local) as (keyof Draft)[])
@@ -324,6 +396,8 @@ export function createStore(
       else local.scroll = scroll;
       if (newerText) state.replaced += 1;
     }
+    place(local);
+    stepAway();
     return 'updated';
   }
 
@@ -335,24 +409,26 @@ export function createStore(
    */
   function classify(incoming: Draft, coming?: Set<string>): keyof ImportPreview {
     const local = state.drafts.find((draft) => draft.id === incoming.id);
+    // Deleted here: restoring a backup that holds it brings it back.
+    if (!local && known(incoming.id)) return 'added';
     if (!local) {
       const here =
         coming?.has(incoming.text) ||
         state.drafts.some((draft) => draft.text === incoming.text);
       return here ? 'same' : 'added';
     }
-    return hasNewerText(local, incoming) || hasNewerName(local, incoming)
+    return hasNewerText(local, incoming) || hasNewerMarks(local, incoming)
       ? 'updated'
       : 'same';
   }
 
   /**
    * Whether a draft holds anything to keep: text, or a name given to it on
-   * purpose. Only a draft with neither is cleared away, or deleted without
-   * the offer to bring it back.
+   * purpose, or a pin. Only a draft with none is cleared away, or deleted
+   * without a stay in "recently deleted".
    */
   function worthKeeping(draft: Draft): boolean {
-    return !!draft.text.trim() || !!draft.name;
+    return !!draft.text.trim() || !!draft.name || !!draft.pinned;
   }
 
   /**
@@ -363,19 +439,12 @@ export function createStore(
     const draft = state.drafts.find((other) => other.id === id);
     if (!draft || worthKeeping(draft)) return;
     state.drafts = state.drafts.filter((other) => other !== draft);
-    if (dirty.delete(draft.id)) mirror();
-    syncSaving();
-    void drafts.remove(draft.id).then(
-      () => sync.publish({ type: 'remove', id: draft.id, ifEmpty: true }),
-      () => {
-        /* never written, or the disk is away: nothing there to clear */
-      },
-    );
+    void erase(draft.id, true);
   }
 
   /**
    * Settings closing, by whatever closes them: the news they showed leaves
-   * the footer with them. Every path out comes through here.
+   * the status with them. Every path out comes through here.
    */
   function closeSettings() {
     if (!state.settingsOpen) return;
@@ -393,7 +462,23 @@ export function createStore(
     state.railOpen = false;
     state.renaming = null;
     state.query = '';
-    state.pendingDelete = false;
+    state.trashOpen = false;
+  }
+
+  /**
+   * The open draft went — deleted in another tab — so the page moves to the
+   * newest one left. With none left, a blank holds the page up until the one
+   * the other tab wrote in its place arrives here.
+   */
+  function stepAway() {
+    if (state.activeId === null || active()) return;
+    if (!state.drafts.length) {
+      const fresh = newDraft();
+      state.drafts.push(fresh);
+      standIn = fresh.id;
+    }
+    sort();
+    state.activeId = state.drafts[0]!.id;
   }
 
   /**
@@ -403,25 +488,17 @@ export function createStore(
    * is the page open here, which is where the next keystroke goes.
    */
   function forget(id: string, ifEmpty = false) {
-    const local = state.drafts.find((draft) => draft.id === id);
+    const local = known(id);
     if (!local) return;
     if (ifEmpty && (worthKeeping(local) || id === state.activeId)) {
       if (worthKeeping(local)) scheduleSave(local);
       return;
     }
     state.drafts = state.drafts.filter((draft) => draft !== local);
+    state.trash = state.trash.filter((draft) => draft !== local);
     if (dirty.delete(id)) mirror();
     syncSaving();
-    if (state.activeId !== id) return;
-    state.pendingDelete = false;
-    // The other tab writes the empty draft it put in its place, and that
-    // arrives here too; this one only holds the page up until it does.
-    if (!state.drafts.length) {
-      const fresh = newDraft();
-      state.drafts.push(fresh);
-      standIn = fresh.id;
-    }
-    state.activeId = state.drafts[0]!.id;
+    stepAway();
   }
 
   /** The blank another tab wrote arrived: the stand-in here gives way to it. */
@@ -442,14 +519,22 @@ export function createStore(
       early.push(event);
       return;
     }
-    if (event.type === 'put') {
-      if (adopt(event.draft) === 'added' && standIn) giveWay(event.draft);
-    } else forget(event.id, event.ifEmpty);
+    if (event.type === 'prefs') Object.assign(state, event.prefs);
+    else if (event.type === 'remove') forget(event.id, event.ifEmpty);
+    else if (adopt(event.draft) === 'added' && standIn) giveWay(event.draft);
     sort();
     notify();
   }
 
   sync.subscribe(receive);
+
+  /** A choice made here: kept, and followed by every page that is open. */
+  function choose(prefsChange: Partial<SharedPrefs>) {
+    Object.assign(state, prefsChange);
+    void prefs.write(prefsChange);
+    sync.publish({ type: 'prefs', prefs: prefsChange });
+    notify();
+  }
 
   const api = {
     get state() {
@@ -472,6 +557,7 @@ export function createStore(
      * the writer's first sentence with what came off the disk.
      */
     async load(typedBeforeLoad: () => string) {
+      typedEarly = typedBeforeLoad;
       // A disk that cannot be read must not leave the page without a draft:
       // `write` would have nowhere to put a keystroke, not even the mirror.
       const [stored, saved] = await Promise.all([
@@ -483,21 +569,28 @@ export function createStore(
       ]);
       state.drafts = stored;
 
-      // The mirror wins unless the disk is strictly newer. Each survivor is
+      // A mirror wins unless the disk is strictly newer. Each survivor is
       // scheduled rather than written here: a put that fails during boot must
       // not take the mirror — or the load — down with it, and `flush` already
       // knows how to hold on and try again.
-      for (const pending of readMirror()) {
-        const known = state.drafts.find((draft) => draft.id === pending.id);
-        const textWins = !known || known.updatedAt <= pending.updatedAt;
+      const left = leftBehind();
+      for (const pending of left.drafts) {
+        const disk = state.drafts.find((draft) => draft.id === pending.id);
+        const textWins = !disk || disk.updatedAt <= pending.updatedAt;
         // A rename waiting in the mirror is kept even under newer text.
-        if (!textWins && !renamedLater(pending, known)) continue;
-        const kept = known ? mergeDraft(known, pending, textWins) : pending;
+        if (!textWins && !marksLater(pending, disk)) continue;
+        const kept = disk ? mergeDraft(disk, pending, textWins) : pending;
         state.drafts = [kept, ...state.drafts.filter((draft) => draft.id !== pending.id)];
         scheduleSave(kept);
       }
-      // Drops whatever the disk had already superseded.
-      mirror();
+      // What was worth keeping is in this page's own mirror now.
+      if (mirror()) for (const key of left.keys) localStorage.removeItem(key);
+      state.trash = state.drafts.filter((draft) => draft.trashed);
+      state.drafts = state.drafts.filter((draft) => !draft.trashed);
+      for (const draft of state.trash.filter((old) => daysLeft(old, TRASH_DAYS) <= 0)) {
+        state.trash = state.trash.filter((other) => other !== draft);
+        void erase(draft.id);
+      }
 
       if (saved.theme) state.theme = saved.theme;
       // Unless a view was already picked while the disk was answering.
@@ -509,6 +602,13 @@ export function createStore(
       // Kept on the disk until settings is opened: a flag nobody saw in the
       // session it arrived in is still there in the next one.
       if (saved.whatsNew) state.whatsNew = saved.whatsNew;
+      // Forgotten on the disk as it goes on screen: it is shown once.
+      if (saved.announce) {
+        state.announce = saved.announce;
+        void prefs.write({ announce: null });
+      }
+      if (saved.railHidden !== undefined) state.railHidden = saved.railHidden;
+      if (saved.spellcheck !== undefined) state.spellcheck = saved.spellcheck;
       state.activeId =
         (saved.activeId && state.drafts.some((draft) => draft.id === saved.activeId)
           ? saved.activeId
@@ -543,7 +643,6 @@ export function createStore(
       // Never backwards, even against a clock that has been wrong: the disk
       // and the other tabs keep whichever copy is newer, and this one is.
       draft.updatedAt = Math.max(Date.now(), draft.updatedAt + 1);
-      state.pendingDelete = false;
       // The rail is ordered by the last change, and this is one: the draft
       // being written moves to the top now, not at the next reload.
       sort();
@@ -570,7 +669,6 @@ export function createStore(
     startRename(id: string) {
       if (!state.drafts.some((draft) => draft.id === id)) return;
       state.renaming = id;
-      state.pendingDelete = false;
       notify();
     },
 
@@ -630,44 +728,35 @@ export function createStore(
       state.activeId = draft.id;
       toText();
       // A blank page has nothing to read.
-      if (state.mode === 'read' && !text) state.mode = 'write';
+      if (state.mode === 'read' && !text) state.mode = beforeRead;
       void prefs.write({ activeId: draft.id });
       scheduleSave(draft);
       notify();
     },
 
-    /** Deleting only asks when there is something to lose. */
-    requestDelete(): 'confirm' | 'deleted' {
-      const draft = active();
-      if (!draft) return 'deleted';
-      if (worthKeeping(draft) && !state.pendingDelete) {
-        state.pendingDelete = true;
-        notify();
-        return 'confirm';
-      }
-      void api.remove();
-      return 'deleted';
-    },
-
-    cancelDelete() {
-      if (!state.pendingDelete) return;
-      state.pendingDelete = false;
+    /** Pinning is not an edit: the text, its date and its place in time stay. */
+    setPinned(id: string, on: boolean) {
+      const draft = state.drafts.find((other) => other.id === id);
+      if (!draft || !!draft.pinned === on) return;
+      if (on) draft.pinned = true;
+      else delete draft.pinned;
+      draft.pinAt = Math.max(Date.now(), (draft.pinAt ?? 0) + 1);
+      scheduleSave(draft);
       notify();
     },
 
     /**
-     * Deletes the active draft. Once confirmed it goes at once, and the footer
-     * still offers it back for a few seconds. An empty draft has nothing to
-     * bring back, so it goes without the offer.
+     * Deletes the open draft. It goes at once, with no question: it waits in
+     * "recently deleted", and the notice offers it straight back. An empty
+     * draft has nothing to bring back, so it is simply gone.
      */
     async remove() {
       const draft = active();
       if (!draft) return;
       forgetUndo();
-      state.pendingDelete = false;
-      state.drafts = state.drafts.filter((other) => other.id !== draft.id);
-      if (dirty.delete(draft.id)) mirror();
-      syncSaving();
+      const keep = worthKeeping(draft);
+      if (keep) setTrashed(draft, true);
+      else state.drafts = state.drafts.filter((other) => other !== draft);
       let replacement: string | null = null;
       if (!state.drafts.length) {
         const fresh = newDraft();
@@ -675,7 +764,8 @@ export function createStore(
         replacement = fresh.id;
         scheduleSave(fresh);
       }
-      if (worthKeeping(draft)) {
+      if (keep) {
+        scheduleSave(draft);
         undo = { draft, replacement };
         state.deleted = true;
         state.deletedAt = Date.now();
@@ -688,27 +778,46 @@ export function createStore(
       state.activeId = state.drafts[0]?.id ?? null;
       void prefs.write({ activeId: state.activeId });
       notify();
-      await drafts.remove(draft.id);
-      sync.publish({ type: 'remove', id: draft.id });
+      // Written now rather than after the pause: the other tabs follow at once.
+      if (keep) await flush();
+      else await erase(draft.id);
     },
 
     /**
-     * Brings the last deleted draft back where it was in the rail. The disk
-     * already forgot it, so it is written again; the empty draft that stood
-     * in for it goes, unless something was typed there in the meantime.
+     * Brings the last deleted draft back where it was in the rail. The empty
+     * draft that stood in for it goes, unless something was typed there in
+     * the meantime.
      */
     undoRemove(): boolean {
       if (!undo) return false;
       const { draft, replacement } = undo;
       forgetUndo();
+      api.restoreDraft(draft.id);
       dropIfEmpty(replacement);
-      state.drafts.push(draft);
-      sort();
-      state.activeId = draft.id;
-      void prefs.write({ activeId: draft.id });
-      scheduleSave(draft);
       notify();
       return true;
+    },
+
+    /** Out of "recently deleted", back in the rail, and on screen. */
+    restoreDraft(id: string) {
+      const draft = state.trash.find((other) => other.id === id);
+      if (!draft) return;
+      if (undo?.draft === draft) forgetUndo();
+      setTrashed(draft, false);
+      scheduleSave(draft);
+      state.activeId = id;
+      toText();
+      void prefs.write({ activeId: id });
+      notify();
+    },
+
+    /** Deleted for good: one draft of the trash, or all of it. */
+    async purge(id?: string) {
+      const gone = state.trash.filter((draft) => id === undefined || draft.id === id);
+      if (undo && gone.includes(undo.draft)) forgetUndo();
+      state.trash = state.trash.filter((draft) => !gone.includes(draft));
+      notify();
+      await Promise.all(gone.map((draft) => erase(draft.id)));
     },
 
     /** What restoring these drafts would do, without doing it. */
@@ -727,9 +836,7 @@ export function createStore(
      * Drafts out of a backup or a zip of notes. Each one is written to the
      * disk only if it is new here or newer than the copy here; a draft whose
      * text is already here word for word — the same notes restored twice — is
-     * not added again. Once something came in, empty drafts go: the blank one
-     * a fresh install opens with has nothing to keep and would only sit on
-     * top of what was restored.
+     * not added again. A draft open here stays open, blank or not.
      */
     importDrafts(incoming: Draft[]): ImportPreview {
       const outcome = { added: 0, updated: 0, same: 0 };
@@ -738,7 +845,9 @@ export function createStore(
         outcome[kind] += 1;
         if (kind === 'same') continue;
         adopt(draft);
-        scheduleSave(state.drafts.find((other) => other.id === draft.id)!);
+        const local = known(draft.id)!;
+        if (local.trashed) setTrashed(local, false);
+        scheduleSave(local);
       }
       sort();
       if (!state.drafts.some((draft) => draft.id === state.activeId)) {
@@ -749,14 +858,11 @@ export function createStore(
       return outcome;
     },
 
-    markBackedUp(at = Date.now()) {
-      state.lastBackup = at;
-      void prefs.write({ lastBackup: at });
-      notify();
-    },
+    markBackedUp: (at = Date.now()) => choose({ lastBackup: at }),
 
     setMode(mode: Mode) {
       if (state.mode === mode) return;
+      if (mode === 'read' && state.mode !== 'read') beforeRead = state.mode;
       state.mode = mode;
       modeChosen = true;
       // Reading is for now: the next tab opens ready to type.
@@ -774,24 +880,24 @@ export function createStore(
         closeSettings();
         state.searchOpen = false;
         state.railOpen = false;
+        state.trashOpen = false;
       }
       notify();
     },
 
     /**
-     * Each view button is a switch back to writing: pressing the one already on
-     * returns to `write`, pressing the other goes straight to it — split to
-     * read, or read to split, with no stop in between.
+     * Each view's chord is a switch: pressed again, split goes back to `write`,
+     * and read to whichever view it came from.
      */
     toggleMode(mode: Exclude<Mode, 'write'>) {
-      api.setMode(state.mode === mode ? 'write' : mode);
+      const back = mode === 'read' ? beforeRead : 'write';
+      api.setMode(state.mode === mode ? back : mode);
     },
 
-    setTheme(theme: ThemeChoice) {
-      state.theme = theme;
-      void prefs.write({ theme });
-      notify();
-    },
+    setTheme: (theme: ThemeChoice) => choose({ theme }),
+    setReadingFont: (readingFont: ReadingFont) => choose({ readingFont }),
+    setLineNumbers: (lineNumbers: boolean) => choose({ lineNumbers }),
+    setSpellcheck: (spellcheck: boolean) => choose({ spellcheck }),
 
     setFocusWidth(focusWidth: number | null) {
       if (state.focusWidth === focusWidth) return;
@@ -800,17 +906,27 @@ export function createStore(
       notify();
     },
 
-    setLineNumbers(lineNumbers: boolean) {
-      if (state.lineNumbers === lineNumbers) return;
-      state.lineNumbers = lineNumbers;
-      void prefs.write({ lineNumbers });
+    setRailHidden(railHidden: boolean) {
+      if (state.railHidden === railHidden) return;
+      state.railHidden = railHidden;
+      void prefs.write({ railHidden });
       notify();
     },
 
-    setReadingFont(readingFont: ReadingFont) {
-      if (state.readingFont === readingFont) return;
-      state.readingFont = readingFont;
-      void prefs.write({ readingFont });
+    setTrash(open: boolean) {
+      if (state.trashOpen === open) return;
+      state.trashOpen = open;
+      if (open) {
+        state.railOpen = false;
+        state.searchOpen = false;
+        closeSettings();
+      }
+      notify();
+    },
+
+    dismissNews() {
+      if (!state.announce) return;
+      state.announce = null;
       notify();
     },
 
@@ -832,11 +948,11 @@ export function createStore(
         return;
       }
       state.settingsOpen = true;
-      // Opening settings is seeing the news; it leaves the footer on close.
+      // Opening settings is seeing the news; the dot goes on close.
       if (state.whatsNew) void prefs.write({ whatsNew: null });
       state.searchOpen = false;
       state.railOpen = false;
-      state.pendingDelete = false;
+      state.trashOpen = false;
       notify();
     },
 
@@ -844,6 +960,7 @@ export function createStore(
       state.searchOpen = open;
       if (open) {
         state.railOpen = false;
+        state.trashOpen = false;
         closeSettings();
       }
       state.query = '';
@@ -875,14 +992,31 @@ export function createStore(
       statusTimer = window.setTimeout(() => {
         state.status = '';
         notify();
-      }, 1800);
+      }, noticeTime(message));
     },
 
     flush,
     /** Last-resort save when the tab is going away: synchronous by design. */
     flushSync() {
       // Nothing is coming after this, so the caret rides along too.
-      mirror(true);
+      if (state.loaded) {
+        mirror(true);
+        // The other pages hear of it now. After the write there may be nobody
+        // here to tell them, and one with the same draft open would go on from
+        // its own copy, over these last words.
+        for (const { draft } of dirty.values()) sync.publish({ type: 'put', draft });
+        return;
+      }
+      // Closed before the disk answered: what was typed is in no draft yet, and
+      // becomes one when a page next opens. If this one is only out of sight,
+      // `load` makes the draft, and writes over this.
+      const typed = typedEarly();
+      if (!typed.trim()) return;
+      try {
+        localStorage.setItem(ownMirror, JSON.stringify([newDraft(typed)]));
+      } catch {
+        /* nowhere left to put it */
+      }
     },
   };
 

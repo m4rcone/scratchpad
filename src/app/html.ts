@@ -1,10 +1,10 @@
 /**
- * Escaping for the chrome around the editor — rail rows, search results — where
- * a draft's own text is interpolated into markup we build by hand.
+ * The markup built by hand for the chrome around the editor — rail rows, search
+ * results — where a draft's own text is interpolated and has to be escaped.
  *
- * The markdown itself no longer passes through here: ByteMD parses it and
- * sanitises the result with `hast-util-sanitize`, so the preview is the only
- * place a draft becomes rich HTML, and it is ByteMD that decides what survives.
+ * The markdown itself does not pass through here: `render.ts` parses it and
+ * sanitises the result, so the preview is the only place a draft becomes rich
+ * HTML.
  */
 import { fold } from './model.ts';
 
@@ -41,6 +41,27 @@ export function markMatches(text: string, query: string): string {
     from = end;
   }
   return html + escapeHtml(text.slice(from));
+}
+
+/**
+ * Puts new markup in `root` without throwing the keyboard out: the button that
+ * had it has it again, found by its `data-` attributes, or `other` when it is
+ * gone.
+ */
+export function rebuild(root: HTMLElement, html: string, other = ''): void {
+  const had = root.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement)
+    : null;
+  root.innerHTML = html;
+  if (!had) return;
+  const name = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+  const same = Object.entries(had.dataset)
+    .map(([key, value]) => `[data-${name(key)}="${CSS.escape(value ?? '')}"]`)
+    .join('');
+  const next =
+    (same && root.querySelector<HTMLElement>(same)) ||
+    (other && root.querySelector<HTMLElement>(other));
+  if (next) next.focus({ preventScroll: true });
 }
 
 /**

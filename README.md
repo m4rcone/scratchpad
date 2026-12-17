@@ -1,74 +1,79 @@
 # Scratchpad
 
-A markdown scratchpad one click away on the Chrome toolbar. No account, no
-network: your drafts never leave your machine.
+A place for the text you are about to use: a prompt, a snippet, meeting notes, a
+reply you want to think about first. One click in Chrome, in a tab or beside any
+page. No account, no network: it all stays on your machine.
 
 **[Install from the Chrome Web Store][store]**
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/pfcimbknnlnnebpaohbocihjjmcejoml.svg)][store]
 [![CI](https://github.com/m4rcone/scratchpad/actions/workflows/ci.yml/badge.svg)](https://github.com/m4rcone/scratchpad/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Ko-fi](https://img.shields.io/badge/support-ko--fi-FF5E5B.svg)](https://ko-fi.com/m4rcone)
 
-![Scratchpad: markdown notes, one click away. No account, no network. Beside it, the app in split view, the markdown source on the left and the rendered preview on the right](.github/banner.png)
+![Scratchpad in split view: a prompt in markdown on the left and the page it renders on the right](.github/banner.png)
 
-Version **1.7.2**.
+## Use
 
-## Principles
+1. Click the icon, or press `⌥⇧S` anywhere in Chrome. You are back where you
+   stopped, caret in place.
+2. Write. There is no save button: every keystroke is kept, even if the tab
+   closes right away.
+3. Press **Copy**, or `⌘⇧A`, and paste it where it goes.
 
-1. Nothing waits on the disk.
-2. Saving is automatic and silent.
-3. No network requests. No telemetry. No permission beyond what is needed.
-4. Markdown is the editing format.
+To write beside a page, open the side panel with `⌥⇧P` or from the ⋯ menu.
 
-## Features
+## What it does
 
-- **Always at hand.** Opens from the toolbar or `⌥⇧S`, reusing its tab, on the
-  draft you left with the caret in place. Every keystroke is saved.
-- **Write, split, read.** Source with visible, dimmed markers; a live preview
-  beside it; or the rendered page alone, at a reading measure. The preview can
-  be set in a serif.
-- **Focus.** The text alone, in any view, at a width you set by dragging.
-- **Rich preview.** GitHub-flavoured markdown, code highlighting, LaTeX,
-  mermaid and `:emoji:`, with embedded HTML sanitized. Task boxes tick from
-  the preview. Front matter is coloured as YAML and left out of the preview.
-- **Drafts.** Titled by their first line, or their front matter's `title:`
-  or `name:`, or renamed from the list without touching the text. Full-text
-  search, find and replace, and undo after delete. Two open tabs stay in sync.
-- **Status bar.** Save state, view, line and column, words and a rough token
-  count. Optional line numbers in the margin.
-- **Import and export.** Copy or export a draft as `.md`, drop a `.md` or
-  `.txt` file to open it, back everything up to one `.json` and restore it
-  with a preview of the changes, or export all drafts as a `.zip`.
-- **Themes.** Light and dark, following the system or set by hand.
+- **Write.** Markdown with its markers visible and colours inside code. Lists
+  continue as you type, and what you type is never changed. Spell check is there
+  if you turn it on.
+- **Preview.** Beside the text or on its own: tables, task lists you can tick,
+  code, LaTeX, Mermaid, callouts and `:emoji:`. Embedded HTML is sanitized.
+- **Find it again.** Drafts are titled by their first line, or by a name you
+  give. Search them all, pin the ones you keep using, and restore deleted ones
+  for 30 days.
+- **Focus.** The text alone, at a width you set by dragging.
+- **Take it out.** Copy or export a draft as `.md`, drop a `.md` or `.txt` file
+  to open it, back everything up to one `.json` file, or export all as a `.zip`.
+
+Version **2.0.0**. See [what changed](CHANGELOG.md).
 
 ## Shortcuts
 
 On Windows and Linux, `⌘` is `Ctrl` and `⌥` is `Alt`.
 
-| shortcut | action                                                     |
-| -------- | ---------------------------------------------------------- |
-| `⌥⇧S`    | open Scratchpad from anywhere in Chrome ¹                  |
-| `⌘⇧D`    | new draft                                                  |
-| `⌘⇧F`    | search drafts                                              |
-| `⌘F`     | find and replace (`⌘G` / `⌘⇧G` next, previous)             |
-| `⌘/`     | split view                                                 |
-| `⌘⇧P`    | reading view                                               |
-| `⌘⇧↵`    | focus                                                      |
-| `⌘⇧A`    | copy the draft                                             |
-| `⌘S`     | export as `.md`                                            |
-| `⌘⇧,`    | settings                                                   |
-| `esc`    | back to writing, leave focus, close a panel, undo a delete |
+| shortcut | action                                         |
+| -------- | ---------------------------------------------- |
+| `⌥⇧S`    | open Scratchpad in a tab, from anywhere ¹      |
+| `⌥⇧P`    | open it in the side panel, from anywhere ¹     |
+| `⌘⇧D`    | new draft                                      |
+| `⌘⇧F`    | search drafts                                  |
+| `⌘\`     | show or hide the drafts list                   |
+| `⌘F`     | find and replace (`⌘G` / `⌘⇧G` next, previous) |
+| `⌘/`     | split view                                     |
+| `⌘⇧P`    | reading view                                   |
+| `⌘⇧↵`    | focus                                          |
+| `⌘⇧A`    | copy the draft                                 |
+| `⌘S`     | export as `.md`                                |
+| `⌘⇧,`    | settings                                       |
+| `esc`    | close what is open, leave focus or reading     |
 
-¹ Configurable at `chrome://extensions/shortcuts`. The `?` button on the
-toolbar lists every shortcut, formatting included.
+¹ Configurable at `chrome://extensions/shortcuts`. The **Aa** menu shows the
+formatting ones, and the settings list them all.
 
-## Install
+## Privacy
 
-Install it from the [Chrome Web Store][store] (Chrome 120+), then pin it from
-the puzzle-piece menu to keep its icon on the toolbar.
+Drafts live in your Chrome profile and are erased when the extension is
+uninstalled, so back them up from **Settings** first. Two permissions, and
+neither reads the pages you visit:
 
-### From source
+- `storage` keeps your preferences.
+- `sidePanel` opens Scratchpad beside a page.
+
+The extension's own content security policy blocks every network request. See
+[PRIVACY.md](PRIVACY.md).
+
+## Development
 
 Requires Node 22.18+.
 
@@ -80,9 +85,7 @@ npm run build
 ```
 
 In `chrome://extensions`, enable developer mode, choose **Load unpacked** and
-select `dist/`. Pin the extension to keep its icon on the toolbar.
-
-## Development
+select `dist/` (Chrome 120+).
 
 | command                           | action                               |
 | --------------------------------- | ------------------------------------ |
@@ -91,22 +94,11 @@ select `dist/`. Pin the extension to keep its icon on the toolbar.
 | `npm test`                        | unit tests                           |
 | `npm run lint` / `npm run format` | ESLint / Prettier                    |
 | `npm run package`                 | zip `dist/` for the Chrome Web Store |
+| `npm run screenshots`             | retake the store's images            |
 | `npm run icons`                   | regenerate the icons                 |
 
 The dev server has no content security policy; test anything network-related
-against `dist/`.
-
-## Privacy
-
-Drafts live in your Chrome profile and are erased when the extension is
-uninstalled, so back them up from **settings** first. The only permission is
-`storage`, for preferences; there is no host permission and no access to the
-pages you visit. See [PRIVACY.md](PRIVACY.md).
-
-## Support
-
-Scratchpad is free. If it saves you time, you can support it on
-[Ko-fi](https://ko-fi.com/m4rcone).
+against `dist/`. The store's texts and images are in [docs/store](docs/store).
 
 ## License
 

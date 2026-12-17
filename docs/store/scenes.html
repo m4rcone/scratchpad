@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+  The store's five screenshots, at 1280×800: one short phrase over the app. The
+  store shows them at half that size, so the phrase is all that is read first.
+  `?1` to `?5` picks one; `scripts/screenshots.mjs` takes the shots they frame.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+      }
+      body {
+        --bg: #000;
+        --ink: #fff;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, 'SF Pro Display', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      body.light {
+        --bg: #e4e4e4;
+        --ink: #111;
+      }
+      body.blue {
+        --bg: #2450e6;
+      }
+      h1 {
+        position: absolute;
+        left: 72px;
+        top: 62px;
+        font-size: 62px;
+        font-weight: 600;
+        letter-spacing: -0.035em;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .window {
+        position: absolute;
+        left: 72px;
+        top: 168px;
+        width: 1136px;
+        height: 710px;
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow:
+          0 24px 70px rgba(0, 0, 0, 0.35),
+          0 0 0 1px rgba(128, 128, 128, 0.35);
+      }
+      .window img {
+        width: 100%;
+        display: block;
+      }
+      /* A page beside the panel: nobody's, and plainly a drawing. */
+      .beside {
+        display: grid;
+        grid-template-columns: 1fr 426px;
+        background: #fff;
+      }
+      .page {
+        padding: 56px 64px;
+        display: grid;
+        gap: 18px;
+        align-content: start;
+      }
+      .page i {
+        display: block;
+        height: 14px;
+        border-radius: 7px;
+        background: #e6e6e6;
+      }
+      .page i.t {
+        height: 34px;
+        width: 62%;
+        background: #cfcfcf;
+        border-radius: 10px;
+        margin-bottom: 12px;
+      }
+      .page i.s {
+        width: 74%;
+        margin-bottom: 20px;
+      }
+      .page i.b {
+        height: 170px;
+        border-radius: 12px;
+        background: #f1f1f1;
+        margin: 6px 0 20px;
+      }
+      .beside img {
+        border-left: 1px solid #d0d0d0;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const scenes = {
+        1: ['dark', 'Your next prompt starts here', 'shot-split.png'],
+        2: ['blue', 'Write beside any page', 'shot-panel.png'],
+        3: ['light', 'A clean page to read it back', 'shot-read.png'],
+        4: ['dark', 'Find any note in a second', 'shot-search.png'],
+        5: ['light', 'No account. Nothing leaves your machine', 'shot-write.png'],
+      };
+      const n = location.search.slice(1) || '1';
+      const [tone, phrase, shot] = scenes[n];
+      document.body.className = tone;
+      const page =
+        '<div class="page"><i class="t"></i><i></i><i></i><i class="s"></i><i class="b"></i><i></i><i></i><i class="s"></i></div>';
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<h1>${phrase}</h1><div class="window ${n === '2' ? 'beside' : ''}">${n === '2' ? page : ''}<img src="${shot}" alt=""></div>`,
+      );
+    </script>
+  </body>
+</html>

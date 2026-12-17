@@ -9,7 +9,7 @@
  * The keyboard command (`_execute_action` in the manifest) lands here too: with
  * no popup declared, Chrome reports it as a click on the icon.
  */
-import { isFeatureRelease } from './app/release.ts';
+import { isFeatureRelease, isMajorRelease } from './app/release.ts';
 import { prefsStore } from './storage/prefs.ts';
 
 const PAGE = chrome.runtime.getURL('pad/index.html');
@@ -38,15 +38,33 @@ async function openPad(): Promise<void> {
 
 chrome.action.onClicked.addListener(() => void openPad());
 
+// The side panel's own page asks for a tab, which is found or opened here.
+chrome.runtime.onMessage.addListener((message: unknown) => {
+  if (message === 'open-tab') void openPad();
+});
+
+// Chrome opens the panel only while it answers the keys, so nothing is
+// awaited before the call.
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command !== 'open-side-panel' || tab?.windowId === undefined) return;
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {
+    /* a window with no panel, like a popup's */
+  });
+});
+
 // Chrome tucks a new extension into the puzzle-piece menu, so a first install
 // would otherwise leave nothing on screen to click. An update opens nothing:
 // a new minor or major only leaves a note for the page, which flags settings
-// until it is opened, and points at the changelog from there.
+// until it is opened, and points at the changelog from there. A new major also
+// introduces itself on the page, once (`news.ts`).
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   if (reason === chrome.runtime.OnInstalledReason.INSTALL) void openPad();
   if (reason !== chrome.runtime.OnInstalledReason.UPDATE) return;
   const current = chrome.runtime.getManifest().version;
   if (isFeatureRelease(previousVersion, current)) {
-    void prefsStore().write({ whatsNew: current });
+    const announce = isMajorRelease(previousVersion, current)
+      ? { announce: current }
+      : {};
+    void prefsStore().write({ whatsNew: current, ...announce });
   }
 });

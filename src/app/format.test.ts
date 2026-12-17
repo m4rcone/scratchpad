@@ -1,12 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendBlockAt,
+  blockAt,
   applyLineAction,
   fenceSpan,
-  LINE_PROBE,
-  lineActionOf,
   trimLineBreak,
   wrapSpan,
 } from './format.ts';
@@ -167,67 +164,6 @@ test('a triple-clicked line is wrapped alone, its line break left out', () => {
   });
 });
 
-test('a line button is told apart by what it makes of a line', () => {
-  const of = (lead: string) => lineActionOf(lead + LINE_PROBE);
-  assert.deepEqual(of('- '), { kind: 'bullet' });
-  assert.deepEqual(of('* '), { kind: 'bullet' });
-  assert.deepEqual(of('1. '), { kind: 'ordered' });
-  assert.deepEqual(of('1) '), { kind: 'ordered' });
-  assert.deepEqual(of('- [ ] '), { kind: 'task' });
-  assert.deepEqual(of('> '), { kind: 'quote' });
-  assert.deepEqual(of('### '), { kind: 'heading', level: 3 });
-  // Anything else is applied as ByteMD wrote it.
-  assert.equal(of(''), null);
-  assert.equal(of('> - '), null);
-  assert.equal(of('- [x] '), null);
-  assert.equal(of('  - '), null);
-  assert.equal(lineActionOf(`**${LINE_PROBE}**`), null);
-});
-
-/**
- * Every `replaceLines` callback in the ByteMD build installed, and in its gfm
- * plugin, read from their source: the actions are not exported. The heading
- * dropdown's callback closes over its `level`, which is handed in as 2.
- */
-function byteMdLineCallbacks(): ((line: string, index: number) => string)[] {
-  const callbacks = [];
-  for (const file of ['bytemd/dist/index.mjs', '@bytemd/plugin-gfm/dist/index.mjs']) {
-    const source = readFileSync(
-      new URL(`../../node_modules/${file}`, import.meta.url),
-      'utf8',
-    );
-    const call = 'replaceLines(';
-    for (
-      let at = source.indexOf(`${call}(`);
-      at >= 0;
-      at = source.indexOf(`${call}(`, at + 1)
-    ) {
-      let depth = 0;
-      let end = at + call.length - 1;
-      for (; end < source.length; end++) {
-        if (source[end] === '(') depth++;
-        else if (source[end] === ')' && --depth === 0) break;
-      }
-      const body = source.slice(at + call.length, end);
-      callbacks.push(new Function('level', `return (${body});`)(2));
-    }
-  }
-  return callbacks;
-}
-
-test('every line button ByteMD has is one this knows', () => {
-  const kinds = byteMdLineCallbacks().map((replace) =>
-    lineActionOf(replace(LINE_PROBE, 0)),
-  );
-  assert.deepEqual(kinds, [
-    { kind: 'heading', level: 2 },
-    { kind: 'quote' },
-    { kind: 'bullet' },
-    { kind: 'ordered' },
-    { kind: 'task' },
-  ]);
-});
-
 const lines = (action: LineAction, text: string) =>
   applyLineAction(action, text.split('\n')).join('\n');
 const bullet: LineAction = { kind: 'bullet' };
@@ -298,18 +234,21 @@ test('numbers count per nesting level', () => {
   assert.equal(lines(ordered, '> a\n> b'), '> 1. a\n> 2. b');
 });
 
-test('a block goes after the paragraph, or after a new empty line at the end', () => {
-  assert.deepEqual(appendBlockAt(['a', '', 'b'], 0, '```js\n```'), {
-    at: { line: 1, ch: 0 },
-    text: '\n```js\n```',
-    line: 2,
-  });
-  // The end of the draft: the block starts two lines down, not three.
-  assert.deepEqual(appendBlockAt(['hello'], 0, '```js\n```'), {
-    at: { line: 0, ch: 5 },
-    text: '\n\n```js\n```',
-    line: 2,
-  });
+test('a block is parted from the text above and below it', () => {
+  const put = (text: string, caret: number) => {
+    const lines = text.split('\n');
+    const { at, text: added, line } = blockAt(lines, caret, 'BLOCK');
+    lines[at.line] =
+      lines[at.line]!.slice(0, at.ch) + added + lines[at.line]!.slice(at.ch);
+    const after = lines.join('\n');
+    assert.equal(after.split('\n')[line], 'BLOCK');
+    return after;
+  };
+  assert.equal(put('', 0), 'BLOCK');
+  assert.equal(put('one', 0), 'one\n\nBLOCK');
+  assert.equal(put('one\n\ntwo', 0), 'one\n\nBLOCK\n\ntwo');
+  assert.equal(put('one\n\n\ntwo', 2), 'one\n\nBLOCK\n\ntwo');
+  assert.equal(put('one\n', 1), 'one\n\nBLOCK');
 });
 
 test('an empty fence over a selection wraps the selected lines', () => {
@@ -331,4 +270,9 @@ test('an empty fence over a selection wraps the selected lines', () => {
   // Anything but an empty fence is not this.
   assert.equal(fenceSpan(['a'], span(0, 0, 0, 1), '$$\n\\TeX\n$$'), null);
   assert.equal(fenceSpan(['a'], span(0, 0, 0, 1), '```mermaid\ngraph TD\n```'), null);
+});
+
+test('a heading made the same heading again is text again', () => {
+  assert.equal(lines({ kind: 'heading', level: 2 }, '## Plan'), 'Plan');
+  assert.equal(lines({ kind: 'heading', level: 3 }, '## Plan'), '### Plan');
 });

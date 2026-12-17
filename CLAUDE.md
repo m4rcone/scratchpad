@@ -1,8 +1,8 @@
 # Project context
 
 Chrome extension (MV3): a markdown scratchpad opened from the toolbar icon in
-its own tab. Audience: developers who work with AI. Free, MIT, no account, no
-network.
+its own tab, or in Chrome's side panel (the same page, with `?panel`). Audience:
+developers who work with AI. Free, MIT, no account, no network.
 
 Repository: <https://github.com/m4rcone/scratchpad>. Everything in it —
 code, comments, docs, commits, issues and PRs — is written in English.
@@ -24,28 +24,43 @@ code, comments, docs, commits, issues and PRs — is written in English.
 TypeScript, Vite, IndexedDB for content, `chrome.storage.local` for
 preferences. No UI framework: static markup plus a few modules that paint
 `innerHTML`. `src/background.ts` is the service worker behind the toolbar icon
-and the `Alt+Shift+S` command (`⌥⇧S` on macOS, where Chrome reads `Alt` as
-Option).
+and the two commands: `Alt+Shift+S` for the tab, `Alt+Shift+P` for the side
+panel (`⌥⇧S`, `⌥⇧P` on macOS, where Chrome reads `Alt` as Option).
 
-Editor and preview are [ByteMD](https://bytemd.js.org/) (CodeMirror 5, remark,
-rehype) with six plugins: `gfm`, `highlight-ssr`, `math`, `mermaid`, `breaks`,
-`gemoji`. `src/app/editor.ts` wraps the component and hand-types the slice of
-its Svelte API it uses (Svelte is not installed). `src/app/plugins.ts` is the
-only place that decides how markdown renders. `src/app/syntax.ts` is the only
-place that reads markdown by hand, outside the parse: a line's lead (quote,
-indent, list marker, task box, heading) and front matter, for the toolbar, list
-continuation, task boxes, titles and the editor's YAML colouring.
-`src/app/emphasis.ts` pairs the inline marks on a line, for the toolbar alone.
+The first frame is right already. `public/boot.js` runs before it, outside the
+bundle, and puts the pinned theme and the hidden list on `<html>` from their
+copies in `localStorage`; `prefs.peek()` gives the store the view the same way.
+Anything else that must not flash on the way in goes through one of the two.
 
-Each draft shown gets a CodeMirror document of its own (`swapTo` in
-`editor.ts`), which holds its undo history and scroll while the page is open.
-What is typed is never rewritten.
+The editor is CodeMirror 6, wrapped by `src/app/editor.ts`; the rest of the app
+sees only its `Editor` interface. `src/app/commands.ts` holds the formats and
+the list keys, over pure functions in `format.ts` and `lists.ts`.
+`src/app/line-look.ts` draws what belongs to a whole line (heading size, code
+ground, hanging indent, line number). Each draft has an editor state of its own,
+with its undo history and scroll, while the page is open. What is typed is never
+rewritten.
 
-The app owns the view state: `data-mode` is `write`, `split` or `read`. Focus
-is independent of it: `data-focus` on the shell, in any view.
+The preview is remark and rehype. `src/app/render.ts` is the only place that
+decides how markdown renders; it returns one block per top-level element, with
+source offsets kept apart from the HTML so a keystroke does not make every block
+below it look changed. `src/app/preview.ts` puts the changed blocks on the page
+and is loaded, with the parser, only when a preview is first shown; KaTeX and
+mermaid load only for a draft that has them. `src/app/reader.ts` decides when to
+draw and keeps the two panes in step.
 
-A draft's text and its name change apart, so each has its own clock:
-`updatedAt` dates the text and orders the rail, `nameAt` dates the name.
+`src/app/syntax.ts` is the only place that reads markdown by hand, outside the
+parse: a line's lead (quote, indent, list marker, task box, heading) and front
+matter. `src/app/emphasis.ts` pairs the inline marks on a line, for the formats.
+
+The app owns the view state: `data-mode` is `write`, `split` or `read`. At 720px
+and under split shows as write, and the stored choice is left alone. Focus is
+independent of it: `data-focus` on the shell, in any view. How large a control
+is follows the pointer (`pointer: coarse`), not the width: the side panel is
+narrow and used with a mouse.
+
+A draft's text, name, pin and place in the trash change apart, so each has its
+own clock: `updatedAt` dates the text and orders the rail, `nameAt` the name,
+`pinAt` the pin, `trashAt` the delete.
 `src/storage/merge.ts` puts two copies together field by field, and every
 place copies meet goes through it: another tab's copy (`adopt`), the disk's
 guard in `put`, a restore (`classify`) and the boot mirror. A new per-draft
@@ -53,45 +68,51 @@ field that can change without the text needs a clock of its own and a place
 in `mergeDraft`, or it is dropped on its way to the other tab, the disk or a
 backup. Bumping `updatedAt` instead moves the draft to the top of the rail.
 
-The toolbar and footer float over the text (`--toolbar-h`, `--footer-h`).
-Anything scrolled to a target — a contents entry, a link, a revealed row —
-has to clear them.
+A tab and the side panel are often open together. Each page mirrors what it is
+writing to `localStorage` under a key of its own
+(`scratchpad.pending.v1.<random>`), since one shared key let two pages closing
+together clear each other's; the next page to open takes in every one it finds,
+the old shared name included. A change is published once it is on the disk,
+except as a page goes away (`flushSync`): then it is published at once, or a page
+with the same draft open would type over the last words. A setting about how
+everything looks (`SharedPrefs`) is sent to the other pages as a `prefs` event.
+
+The database is `scratchpad`, version 1, since 1.0. New fields on a draft are
+optional, opening a draft never writes it, and an older version must still read
+what this one wrote.
 
 The rail repaints by rebuilding its `innerHTML` when the markup differs. That
 resets the list's scroll and destroys any field in it, so `rail.ts` keeps the
 scroll across the rebuild and does not rebuild while a rename field is open.
+`rebuild` in `html.ts` gives the keyboard back to the button that had it.
 
-The contents drawer is ByteMD's, but where an entry leads and which one is lit
-are the app's: ByteMD counts every heading in the preview, including ones in
-quotes and lists, and does nothing in `write`. `src/app/toc.ts` marks the
-headings the drawer lists with their source offset (`data-heading-at`), and
-`editor.ts` takes over the click and the highlight.
+Closing anything that covers the text gives the keyboard back to it
+(`focusText` in `main.ts`): whoever closes the list or a panel goes on typing.
 
-ByteMD's right-hand toolbar buttons 2–5 (write only, preview only, fullscreen,
-GitHub) are hidden in `bytemd.css`. The app's write/split/read switch comes
-from the bridge plugin in `editor.ts` at indexes 6, 7 and 8, with focus at 9.
-A ByteMD upgrade that reorders those buttons breaks that CSS.
+A major update shows a note once (`announce` in the preferences, `news.ts`). It
+does not take the focus: whoever opened the page is typing already.
 
 Markdown markers stay visible, dimmed. Obsidian-style live preview (markers
-hidden until the caret reaches them) was declined: it would need hand-built
-widgets on top of CodeMirror 5. Reading happens in the `read` view.
+hidden until the caret reaches them) was declined. Reading happens in the `read` view.
 
 ## Working rules
 
 - Persistence sits behind the `Storage` interface; the UI never calls
   IndexedDB.
-- Before adding a shortcut, check ByteMD's toolbar actions and CodeMirror's
-  `macDefault`/`pcDefault`: the editor gets the key before the page, so a
-  shared chord is lost.
+- Before adding a shortcut, check `commands.ts` and CodeMirror's
+  `defaultKeymap`: the editor gets the key before the page, so a shared chord is
+  lost.
 - Shortcut labels follow the OS — `⌘⇧F` on macOS, `Ctrl+Shift+F` elsewhere —
   and come from `shortcut` or `formatChord` in `src/app/platform.ts`. Never
   write the glyphs into a string by hand.
 - `npm test` uses Node's built-in runner, no dependency. Pure behaviour of our
-  own (titles, slugs, snippets, grouping, view toggles) lands with a test;
-  markdown rendering is ByteMD's and is not tested here.
+  own (titles, slugs, snippets, grouping, view toggles, what `render.ts` adds to
+  the parse) lands with a test.
 - `npm run dev` has no content security policy; check anything network-related
   on a build. The Vite root is `src/`, so the page is at `/pad/index.html`.
   Drafts made there live in the dev server's origin, not the installed
   extension's.
+- The store's texts and images are in `docs/store`; `npm run screenshots` retakes
+  the images.
 - Releases: the same version in `package.json` and `public/manifest.json`
   (integers only), and an entry in `CHANGELOG.md`.

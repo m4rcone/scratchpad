@@ -5,6 +5,62 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-17
+
+Drafts, preferences and backups are the same: nothing is converted, and every
+draft opens as it was left.
+
+### Added
+
+- **Pin a draft** to the top of the list, from the list or the ⋯ menu.
+- **Recently deleted.** A deleted draft waits there for 30 days, to be restored
+  or erased for good. The undo right after deleting is still there.
+- **Side panel.** Scratchpad also opens beside any page, from the ⋯ menu or with
+  `⌥⇧P`. This needs a second permission, `sidePanel`, which gives no access to
+  the page. The toolbar icon still opens the tab.
+- Spell check, Chrome's own, off until it is turned on in the settings.
+- Colours inside code blocks as they are written, and wrapped list lines that
+  hang under their text.
+- A link pasted over selected text links it.
+- `> [!NOTE]` and GitHub's other callouts in the preview.
+- A note on the first open after this update says what changed, once.
+- The drafts list can be put away with `⌘\`.
+
+### Changed
+
+- A new editor, CodeMirror 6 in place of ByteMD. It continues lists and indents
+  them, and never changes what was typed.
+- A new design: the text on a sheet, centred at a reading measure when writing
+  too, with everything else on the ground around it.
+- The fourteen toolbar icons are now one **Aa** menu, with names and shortcuts.
+  The shortcuts are the same.
+- Split and narrow windows: below 720px the list slides over the text, the
+  actions sit at the foot, and split shows the source alone.
+- The preview is loaded and drawn only while it is on screen, and redraws only
+  what changed, so writing in a long draft no longer freezes.
+- `esc` leaves split view on. `⌘⇧P` goes back from reading to the view it came
+  from.
+- The theme, spell check, line numbers and reading typeface chosen in one page
+  are followed by every other one that is open.
+- A search result shows where the words are in the text, instead of repeating
+  the title.
+- A draft that opens with a code block is titled by its first line of code.
+- Diagrams are drawn flat and in greys, like the page around them.
+- Windows' contrast themes show which draft, view and option is chosen.
+- Scratchpad asks Chrome to keep its data when the disk runs low.
+
+### Fixed
+
+- The last words typed before a page closes are no longer lost when the same
+  draft goes on in another page, or when two pages close together.
+- The keyboard scrolls the reading view.
+- A diagram half typed shows its last drawing and one line on what is wrong,
+  instead of mermaid's error picture.
+- A list item pasted on an empty item no longer doubles the marker.
+- Code with a backtick in it gets the longer marks it needs.
+- The contents list works in every view.
+- HTML in a draft can no longer take the app's own styles by naming its classes.
+
 ## [1.7.2] — 2026-12-16
 
 ### Changed
@@ -188,9 +244,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - An update's news no longer adds a link to the footer. It flags settings, in
   the rail and on the narrow-screen drafts button, until settings is opened,
   where the About section points at the changelog.
-- The About section links to the extension's reviews on the Chrome Web Store,
-  and the Ko-fi link reads "Support". The cup on the toolbar is gone: support
-  is offered in the settings only.
+- The About section links to the extension's reviews on the Chrome Web Store.
 - When the disk refuses the text, "not saved" stays on screen in red, and
   the write is retried on its own, until it lands.
 - Copy and export confirm on the button that was pressed.
@@ -351,7 +405,8 @@ First release.
 - A content security policy that allows nothing outside the package: no network
   requests, and remote images in drafts are not loaded.
 
-[unreleased]: https://github.com/m4rcone/scratchpad/compare/v1.7.2...HEAD
+[unreleased]: https://github.com/m4rcone/scratchpad/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/m4rcone/scratchpad/compare/v1.7.2...v2.0.0
 [1.7.2]: https://github.com/m4rcone/scratchpad/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/m4rcone/scratchpad/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/m4rcone/scratchpad/compare/v1.6.0...v1.7.0

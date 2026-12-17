@@ -13,7 +13,10 @@
 import type { Backup } from './backup.ts';
 import { backupLabel } from './backup.ts';
 import type { ImportPreview, State } from './store.ts';
-import { withKey } from './html.ts';
+import { FORMATS } from './commands.ts';
+import { rebuild, withKey } from './html.ts';
+import { CHANGELOG_URL, PRIVACY_URL, REVIEW_URL } from './links.ts';
+import { formatChord, isTouch } from './platform.ts';
 import { strings } from './strings.ts';
 
 /** A backup that was read and waits for the writer's yes. */
@@ -22,13 +25,8 @@ export interface PendingRestore {
   preview: ImportPreview;
 }
 
-const CHANGELOG_URL = 'https://github.com/m4rcone/scratchpad/blob/main/CHANGELOG.md';
-const PRIVACY_URL = 'https://github.com/m4rcone/scratchpad/blob/main/PRIVACY.md';
-const SUPPORT_URL = 'https://ko-fi.com/m4rcone';
-
 /**
- * The review link carries a star, on the toolbar's 48-unit grid and 4-unit
- * stroke. The part tagged `fill` fills in on hover.
+ * The review link carries a star, on a 48-unit grid. The part tagged `fill` fills in on hover.
  */
 const linkIcon = (body: string) =>
   `<svg class="settings__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 48 48" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -51,21 +49,15 @@ function restoreCard(pending: PendingRestore): string {
       <p>${strings.restoreFrom(date, backup.drafts.length)}
         ${changes ? strings.restoreWould(preview.added, preview.updated, preview.same) : strings.restoreNothing}</p>
       <div class="settings__row">
-        ${changes ? `<button type="button" class="settings__button is-primary" data-action="restore-confirm">${strings.restoreConfirm}</button>` : ''}
-        <button type="button" class="settings__button" data-action="restore-cancel">${strings.restoreCancel}</button>
+        ${changes ? `<button type="button" class="button is-primary" data-action="restore-confirm">${strings.restoreConfirm}</button>` : ''}
+        <button type="button" class="button" data-action="restore-cancel">${strings.restoreCancel}</button>
       </div>
     </div>`;
 }
 
-/**
- * `storeId` is the extension's own id, which for a copy installed from the
- * Chrome Web Store is its id there too: the review link is built from it.
- * Empty outside the extension, where the link is left out.
- */
 export function createSettings(
   root: HTMLElement,
   version: string,
-  storeId: string,
 ): (state: State, pending: PendingRestore | null) => void {
   let last = '';
 
@@ -76,6 +68,14 @@ export function createSettings(
       `<button type="button" data-action="theme" data-theme-choice="${value}" aria-pressed="${state.theme === value}">${label}</button>`;
     const lines = (value: 'off' | 'on', label: string) =>
       `<button type="button" data-action="line-numbers" data-lines-choice="${value}" aria-pressed="${state.lineNumbers === (value === 'on')}">${label}</button>`;
+    const spell = (value: 'off' | 'on', label: string) =>
+      `<button type="button" data-action="spellcheck" data-spell-choice="${value}" aria-pressed="${state.spellcheck === (value === 'on')}">${label}</button>`;
+    const chords = [
+      ...strings.shortcuts,
+      ...FORMATS.filter((format) => format.chord).map(
+        (format) => [format.label, formatChord(format.chord)] as const,
+      ),
+    ];
     // The serif option is set in a serif, so the choice shows what it is.
     const font = (value: 'sans' | 'serif', label: string) =>
       `<button type="button" class="settings__font-${value}" data-action="reading-font" data-font-choice="${value}" aria-pressed="${state.readingFont === value}">${label}</button>`;
@@ -91,23 +91,24 @@ export function createSettings(
           <span class="settings__pref-label" id="settings-${id}">${label}</span>
           ${hint ? `<span class="settings__pref-hint">${hint}</span>` : ''}
         </div>
-        <div class="settings__segments" role="group" aria-labelledby="settings-${id}">${buttons}</div>
+        <div class="segments" role="group" aria-labelledby="settings-${id}">${buttons}</div>
       </div>`;
 
     const html = `
-      <div class="settings__col">
-        <div class="settings__head">
-          <h1 class="settings__title">${strings.settingsTitle}</h1>
-          <button type="button" class="settings__close" data-action="close">${withKey(strings.escKey, strings.close)}</button>
+      <div class="panel__card">
+        <div class="panel__head">
+          <h1>${strings.settingsTitle}</h1>
+          <button type="button" class="panel__close" data-action="close">${withKey(strings.escKey, strings.close)}</button>
         </div>
+        <div class="panel__body">
 
         <section class="settings__section" aria-labelledby="settings-backup">
           <h2 id="settings-backup">${strings.backupTitle}</h2>
           ${backup ? `<p class="settings__status">${backup}</p>` : ''}
           <p>${strings.backupExplain}</p>
           <div class="settings__row">
-            <button type="button" class="settings__button is-primary" data-action="backup">${strings.backupNowButton}</button>
-            <button type="button" class="settings__button" data-action="restore">${strings.restoreButton}</button>
+            <button type="button" class="button is-primary" data-action="backup">${strings.backupNowButton}</button>
+            <button type="button" class="button" data-action="restore">${strings.restoreButton}</button>
           </div>
           ${pending ? restoreCard(pending) : ''}
         </section>
@@ -116,17 +117,27 @@ export function createSettings(
           <h2 id="settings-export">${strings.exportTitle}</h2>
           <p>${strings.exportExplain}</p>
           <div class="settings__row">
-            <button type="button" class="settings__button" data-action="export-all">${strings.exportAllButton}</button>
-            <button type="button" class="settings__button" data-action="open-files">${strings.openFilesButton}</button>
+            <button type="button" class="button" data-action="export-all">${strings.exportAllButton}</button>
+            <button type="button" class="button" data-action="open-files">${strings.openFilesButton}</button>
           </div>
         </section>
 
         <section class="settings__section" aria-labelledby="settings-appearance">
           <h2 id="settings-appearance">${strings.appearanceTitle}</h2>
-          ${pref('theme', strings.themeLabel, '', theme('system', strings.themeSystem) + theme('light', strings.themeLight) + theme('dark', strings.themeDark))}
-          ${pref('lines', strings.lineNumbersLabel, strings.lineNumbersHint, lines('off', strings.lineNumbersOff) + lines('on', strings.lineNumbersOn))}
+          ${pref('theme', strings.themeLabel, '', theme('system', strings.themeSystem) + theme('light', strings.themeLightOption) + theme('dark', strings.themeDarkOption))}
+          ${pref('spell', strings.spellcheckLabel, strings.spellcheckHint, spell('off', strings.off) + spell('on', strings.on))}
+          ${pref('lines', strings.lineNumbersLabel, strings.lineNumbersHint, lines('off', strings.off) + lines('on', strings.on))}
           ${pref('reading', strings.readingLabel, strings.readingHint, font('sans', strings.readingSans) + font('serif', strings.readingSerif))}
         </section>
+
+        ${
+          isTouch
+            ? ''
+            : `<section class="settings__section" aria-labelledby="settings-shortcuts">
+          <h2 id="settings-shortcuts">${strings.shortcutsTitle}</h2>
+          <dl class="settings__keys">${chords.map(([label, chord]) => `<div><dt>${label}</dt><dd><kbd>${chord}</kbd></dd></div>`).join('')}</dl>
+        </section>`
+        }
 
         <section class="settings__section" aria-labelledby="settings-about">
           <h2 id="settings-about">${strings.aboutTitle}</h2>
@@ -139,30 +150,15 @@ export function createSettings(
           <div class="settings__row">
             ${link(CHANGELOG_URL, strings.changelogLink)}
             ${link(PRIVACY_URL, strings.privacyLink)}
-            ${storeId ? link(`https://chromewebstore.google.com/detail/${storeId}/reviews`, strings.reviewLink, STAR) : ''}
-            ${link(SUPPORT_URL, strings.supportLink)}
+            ${link(REVIEW_URL, strings.reviewLink, STAR)}
           </div>
         </section>
+        </div>
       </div>`;
     if (html === last) return;
     last = html;
-    // A rebuild must not throw the keyboard out: whatever button had focus
-    // gets it back in the new markup.
-    const focused = root.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement)
-      : null;
-    const key =
-      focused?.dataset.themeChoice ??
-      focused?.dataset.fontChoice ??
-      focused?.dataset.linesChoice ??
-      focused?.dataset.action;
-    root.innerHTML = html;
-    if (key) {
-      root
-        .querySelector<HTMLElement>(
-          `[data-theme-choice="${key}"], [data-font-choice="${key}"], [data-lines-choice="${key}"], [data-action="${key}"]:not([data-theme-choice], [data-font-choice], [data-lines-choice])`,
-        )
-        ?.focus();
-    }
+    const scrolled = root.querySelector('.panel__body')?.scrollTop ?? 0;
+    rebuild(root, html, '[data-action="backup"]');
+    root.querySelector('.panel__body')!.scrollTop = scrolled;
   };
 }
