@@ -1,6 +1,6 @@
 {
   "name": "scratchpad",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Markdown notes and prompts in a Chrome tab or side panel (MV3). No account, no network: it all stays on your machine.",
   "keywords": [

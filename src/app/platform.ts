@@ -22,6 +22,17 @@ export function shortcut(key: string, shift = false): string {
 }
 
 /**
+ * The keys the manifest suggests for its two commands, as CodeMirror writes
+ * them, and kept in step with it by a test. Outside macOS Chrome keeps
+ * Alt+Shift+P for its tab groups and leaves an extension that asks for it with
+ * no key at all, so the side panel asks for Alt+Shift+L there.
+ */
+export function commandChord(command: 'tab' | 'panel', mac = isMac): string {
+  if (command === 'tab') return 'Alt-Shift-s';
+  return mac ? 'Alt-Shift-p' : 'Alt-Shift-l';
+}
+
+/**
  * The platform's command modifier, and only it: Ctrl on a Mac is not ⌘, and on
  * Windows AltGr reports as Ctrl+Alt, so any Alt rules the chord out.
  */

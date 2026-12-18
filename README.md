@@ -20,7 +20,8 @@ page. No account, no network: it all stays on your machine.
    closes right away.
 3. Press **Copy**, or `⌘⇧A`, and paste it where it goes.
 
-To write beside a page, open the side panel with `⌥⇧P` or from the ⋯ menu.
+To write beside a page, open the side panel with `⌥⇧P` (`Alt+Shift+L` on
+Windows and Linux) or from the ⋯ menu.
 
 ## What it does
 
@@ -45,7 +46,7 @@ On Windows and Linux, `⌘` is `Ctrl` and `⌥` is `Alt`.
 | shortcut | action                                         |
 | -------- | ---------------------------------------------- |
 | `⌥⇧S`    | open Scratchpad in a tab, from anywhere ¹      |
-| `⌥⇧P`    | open it in the side panel, from anywhere ¹     |
+| `⌥⇧P`    | open it in the side panel, from anywhere ¹ ²   |
 | `⌘⇧D`    | new draft                                      |
 | `⌘⇧F`    | search drafts                                  |
 | `⌘\`     | show or hide the drafts list                   |
@@ -60,6 +61,9 @@ On Windows and Linux, `⌘` is `Ctrl` and `⌥` is `Alt`.
 
 ¹ Configurable at `chrome://extensions/shortcuts`. The **Aa** menu shows the
 formatting ones, and the settings list them all.
+
+² `Alt+Shift+L` on Windows and Linux: Chrome on Windows keeps `Alt+Shift+P` for
+tab groups.
 
 ## Privacy
 
