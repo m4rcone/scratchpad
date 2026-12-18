@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Scratchpad: Markdown notes",
   "short_name": "Scratchpad",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Markdown notes and prompts, one click away. In a tab or beside any page. No account, no network: it all stays on your machine.",
   "homepage_url": "https://github.com/m4rcone/scratchpad",
   "minimum_chrome_version": "120",
@@ -26,7 +26,8 @@
     },
     "open-side-panel": {
       "suggested_key": {
-        "default": "Alt+Shift+P"
+        "default": "Alt+Shift+L",
+        "mac": "Alt+Shift+P"
       },
       "description": "Open Scratchpad in the side panel"
     }

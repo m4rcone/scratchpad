@@ -2,7 +2,7 @@
  * Every piece of UI copy lives here, so translating is a one-file change.
  * Shortcut labels follow the OS, and disappear where there is no keyboard.
  */
-import { formatChord, isMac, isTouch, shortcut } from './platform.ts';
+import { commandChord, formatChord, isMac, isTouch, shortcut } from './platform.ts';
 
 const hint = (key: string, shift = false) => (isTouch ? '' : ` ${shortcut(key, shift)}`);
 /** Enter as the platform writes it in a chord: `⌘⇧↵`, `Ctrl+Shift+Enter`. */
@@ -10,8 +10,8 @@ const ENTER = isMac ? '↵' : 'Enter';
 /** Shift+Enter, with no command modifier: `⇧↵`, `Shift+Enter`. */
 const SHIFT_ENTER = isMac ? '⇧↵' : 'Shift+Enter';
 /** The two keys the manifest asks Chrome for, unless they were changed there. */
-const TAB_KEYS = formatChord('Alt-Shift-s');
-const PANEL_KEYS = formatChord('Alt-Shift-p');
+const TAB_KEYS = formatChord(commandChord('tab'));
+const PANEL_KEYS = formatChord(commandChord('panel'));
 
 export const strings = {
   appName: 'Scratchpad',

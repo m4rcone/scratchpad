@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatChord, shortcutKey } from './platform.ts';
+import { readFileSync } from 'node:fs';
+import { commandChord, formatChord, shortcutKey } from './platform.ts';
 
 test("CodeMirror's chords read like the app's own on a Mac", () => {
   assert.equal(formatChord('Cmd-B', true), '⌘B');
@@ -37,4 +38,30 @@ test('on a layout with no Latin letters, the place on the board decides', () => 
 test('keys that are not letters pass through as they are', () => {
   assert.equal(shortcutKey({ key: '/', code: 'Slash' }), '/');
   assert.equal(shortcutKey({ key: 'Escape', code: 'Escape' }), 'escape');
+});
+
+test('the command keys shown are the ones the manifest asks Chrome for', () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL('../../public/manifest.json', import.meta.url), 'utf8'),
+  ) as { commands: Record<string, { suggested_key: Record<string, string> }> };
+  const suggested = (command: string, mac: boolean) => {
+    const keys = manifest.commands[command]!.suggested_key;
+    return (mac && keys.mac) || keys.default;
+  };
+  for (const mac of [true, false]) {
+    // Written as the manifest writes them: Alt+Shift+P.
+    assert.equal(
+      formatChord(commandChord('tab', mac), false),
+      suggested('_execute_action', mac),
+    );
+    assert.equal(
+      formatChord(commandChord('panel', mac), false),
+      suggested('open-side-panel', mac),
+    );
+  }
+});
+
+test('outside macOS the side panel does not ask for a key Chrome keeps', () => {
+  assert.equal(formatChord(commandChord('panel', true), true), '⌥⇧P');
+  assert.equal(formatChord(commandChord('panel', false), false), 'Alt+Shift+L');
 });

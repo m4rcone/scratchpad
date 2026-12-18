@@ -24,8 +24,13 @@ code, comments, docs, commits, issues and PRs — is written in English.
 TypeScript, Vite, IndexedDB for content, `chrome.storage.local` for
 preferences. No UI framework: static markup plus a few modules that paint
 `innerHTML`. `src/background.ts` is the service worker behind the toolbar icon
-and the two commands: `Alt+Shift+S` for the tab, `Alt+Shift+P` for the side
-panel (`⌥⇧S`, `⌥⇧P` on macOS, where Chrome reads `Alt` as Option).
+and the two commands: `Alt+Shift+S` for the tab, `Alt+Shift+L` for the side
+panel (`⌥⇧S`, `⌥⇧P` on macOS, where Chrome reads `Alt` as Option). Outside
+macOS Chrome keeps `Alt+Shift+P` for tab groups and gives an extension that
+asks for it no key at all, so the manifest suggests the panel's key per
+platform. `commandChord` in `platform.ts` is what the UI shows, and a test keeps
+it in step with the manifest. Before suggesting another command key, check
+`chrome://extensions/shortcuts` on Windows: a key Chrome keeps shows as unset.
 
 The first frame is right already. `public/boot.js` runs before it, outside the
 bundle, and puts the pinned theme and the hidden list on `<html>` from their

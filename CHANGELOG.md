@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [2.0.1] — 2026-12-18
+
+### Fixed
+
+- **The side panel's shortcut on Windows.** Chrome keeps `Alt+Shift+P` for tab
+  groups there, so the extension got no key at all and the shortcut made a tab
+  group instead. It is now `Alt+Shift+L` everywhere but macOS, and the menu
+  and settings show that. macOS keeps `⌥⇧P`.
+
 ## [2.0.0] — 2026-12-17
 
 Drafts, preferences and backups are the same: nothing is converted, and every
@@ -405,7 +414,8 @@ First release.
 - A content security policy that allows nothing outside the package: no network
   requests, and remote images in drafts are not loaded.
 
-[unreleased]: https://github.com/m4rcone/scratchpad/compare/v2.0.0...HEAD
+[unreleased]: https://github.com/m4rcone/scratchpad/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/m4rcone/scratchpad/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/m4rcone/scratchpad/compare/v1.7.2...v2.0.0
 [1.7.2]: https://github.com/m4rcone/scratchpad/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/m4rcone/scratchpad/compare/v1.7.0...v1.7.1
